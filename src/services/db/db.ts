@@ -12,9 +12,9 @@ export async function getDatabase(): Promise<Database> {
     // Ініціалізуємо таблиці, якщо їх ще немає
     await dbInstance.execute(`
         CREATE TABLE IF NOT EXISTS batches (
-                                               id INTEGER PRIMARY KEY AUTOINCREMENT,
-                                               delivery_date TEXT NOT NULL,
-                                               supplier TEXT
+           id INTEGER PRIMARY KEY AUTOINCREMENT,
+           delivery_date TEXT NOT NULL,
+           supplier TEXT
         );
     `);
 
