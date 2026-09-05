@@ -1,88 +1,10 @@
-import {useEffect, useMemo, useState} from "react";
-import {getDatabase} from "./services/db";
+import {SyntheticEvent, useEffect, useMemo, useState} from "react";
+import {getDatabase} from "./services/db/db.ts";
 import {fetch as tauriFetch} from "@tauri-apps/plugin-http";
-
-// --- ГЛОБАЛЬНІ ІНТЕРФЕЙСИ ТА КОНСТАНТИ ---
-interface Dress {
-    id: number;
-    color: string;
-    size: string;
-    is_sold: number;
-    code: string;
-    price: number;
-    title: string;
-    total_count?: number;
-    sold_price?: number | null;
-    sale_date?: string | null;
-}
-
-interface ColorStyle {
-    bg: string;
-    text: string;
-}
-
-interface SoldDressInfo {
-    id: number;
-    code: string;
-    title: string;
-    color: string;
-    size: string;
-    sold_price: number;
-    sale_date: string;
-}
-
-interface SalesDayGroup {
-    sale_date: string;
-    total_count: number;
-    total_day_price: number;
-    dresses?: SoldDressInfo[];
-}
-
-interface InventoryDressItem {
-    id: number;
-    color: string;
-    size: string;
-}
-
-interface InventorySeriesGroup {
-    series_id: number;
-    code: string;
-    title: string;
-    price: number; // 💵 Ціна закупки серії в USD
-    first_added: string;
-    total_count: number;
-    dresses?: InventoryDressItem[];
-}
-
-const COLOR_MAP: Record<string, ColorStyle> = {
-    "червоний":   { bg: "#ef4444", text: "#ffffff" },
-    "синій":      { bg: "#3b82f6", text: "#ffffff" },
-    "зелений":    { bg: "#10b981", text: "#ffffff" },
-    "жовтий":     { bg: "#f59e0b", text: "#1e293b" },
-    "чорний":     { bg: "#1e293b", text: "#ffffff" },
-    "білий":      { bg: "#ffffff", text: "#1e293b" },
-    "рожевий":    { bg: "#ec4899", text: "#ffffff" },
-    "фіолетовий": { bg: "#a855f7", text: "#ffffff" },
-    "бежевий":    { bg: "#f5f5dc", text: "#1e293b" },
-    "пудровий":   { bg: "#fed7aa", text: "#1e293b" },
-    "сірий":      { bg: "#64748b", text: "#ffffff" },
-    "золотий":    { bg: "#fbbf24", text: "#1e293b" },
-    "срібний":    { bg: "#cbd5e1", text: "#1e293b" },
-    "бордовий":   { bg: "#800020", text: "#ffffff" },
-    "м'ятний":    { bg: "#a7f3d0", text: "#1e293b" },
-    "бірюзовий":  { bg: "#06b6d4", text: "#ffffff" },
-    "шоколад":    { bg: "#7B3F00", text: "#1e293b" },
-    "оранжевий":  { bg: "#FFA500", text: "#1e293b" },
-};
-
-const SUPPORTED_COLORS = Object.keys(COLOR_MAP);
-
-const getColorStyle = (colorName: string): ColorStyle => {
-    return COLOR_MAP[colorName.toLowerCase()] || {
-        bg: "linear-gradient(45deg, #ff007f, #7f00ff)",
-        text: "#ffffff"
-    };
-};
+import {Currency, Dress, InventoryGroup, NewDressItem, SalesDaySummary, Theme} from "./types";
+import {getColorStyle, SUPPORTED_COLORS} from "./utils/colors.ts";
+import {formatCurrencyUah, formatCurrencyUsd, formatDateUk} from "./utils/formatters.ts";
+//import { formatDateUk, formatCurrencyUah, formatCurrencyUsd } from "./utils/formatters";
 
 function App() {
     const [dbReady, setDbReady] = useState(false);
@@ -94,26 +16,26 @@ function App() {
     const [isRateLoading, setIsRateLoading] = useState<boolean>(true);
 
     const [searchStatus, setSearchStatus] = useState<0 | 1>(0);
-    const [salesDays, setSalesDays] = useState<SalesDayGroup[]>([]);
+    const [salesDays, setSalesDays] = useState<SalesDaySummary[]>([]);
     const [expandedDate, setExpandedDate] = useState<string | null>(null);
     const [salesDateSearch, setSalesDateSearch] = useState<string>("");
 
-    const [inventoryGroups, setInventoryGroups] = useState<InventorySeriesGroup[]>([]);
+    const [inventoryGroups, setInventoryGroups] = useState<InventoryGroup[]>([]);
     const [expandedInventorySeries, setExpandedInventorySeries] = useState<string | null>(null);
 
     const [invDateSearch, setInvDateSearch] = useState<string>("");
     const [invCodeSearch, setInvCodeSearch] = useState<string>("");
 
     // --- ЗМІНА ВАЛЮТИ ---
-    const [saleCurrency, setSaleCurrency] = useState<"USD" | "UAH" >("UAH");
-    const [bulkCartCurrencies, setBulkCartCurrencies] = useState<Record<string, "USD" | "UAH">>({});
+    const [saleCurrency, setSaleCurrency] = useState<Currency>("UAH");
+    const [bulkCartCurrencies, setBulkCartCurrencies] = useState<Record<string, Currency>>({});
 
     const [seriesCode, setSeriesCode] = useState("");
     const [seriesPrice, setSeriesPrice] = useState("");
     const [seriesTitle, setSeriesTitle] = useState("");
     const [color, setColor] = useState("");
     const [size, setSize] = useState("");
-    const [itemsToCreate, setItemsToCreate] = useState<{ color: string; size: string }[]>([]);
+    const [itemsToCreate, setItemsToCreate] = useState<NewDressItem[]>([]);
 
     const [availableSeries, setAvailableSeries] = useState<string[]>([]);
     const [availableColors, setAvailableColors] = useState<string[]>([]);
@@ -136,7 +58,7 @@ function App() {
     const [isEditMode, setIsEditMode] = useState<boolean>(false);
     const [editingDressId, setEditingDressId] = useState<number | null>(null);
     const [editDressSalePrice, setEditDressSalePrice] = useState<string>("");
-    const [editDressSaleCurrency, setEditDressSaleCurrency] = useState<"USD" | "UAH">("UAH");
+    const [editDressSaleCurrency, setEditDressSaleCurrency] = useState<Currency>("UAH");
 
     // --- СПИСОК СУКОНЬ ДЛЯ ОПТОВОГО ПРОДАЖУ ---
     const [bulkCart, setBulkCart] = useState<Dress[]>([]);
@@ -156,15 +78,15 @@ function App() {
     const [showAnalyticsDropdown, setShowAnalyticsDropdown] = useState<boolean>(false);
 
     // Стан для теми: 'light' або 'dark'
-    const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    const [theme, setTheme] = useState<Theme>(() => {
         // Перевіряємо, чи користувач уже обирав тему раніше
         const savedTheme = localStorage.getItem('theme');
-        if (savedTheme === 'dark' || savedTheme === 'light') return savedTheme;
+        if (savedTheme === 'dark' || savedTheme === 'light') return savedTheme as Theme;
         // Якщо ні, можна перевірити системні налаштування комп'ютера
-        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+        return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' as Theme : 'light' as Theme;
     });
 
-// Синхронізуємо клас на тегу <html> при зміні теми
+    // Синхронізуємо клас на тегу <html> при зміні теми
     useEffect(() => {
         const root = window.document.documentElement;
         if (theme === 'dark') {
@@ -271,10 +193,11 @@ function App() {
                 SELECT d.id, s.code, s.title, d.color, d.size, d.sold_price, d.sale_date
                 FROM dresses d
                          JOIN series s ON d.series_id = s.id
-                WHERE d.is_sold = 1 AND d.sale_date = ?
-                ORDER BY s.code ASC, d.color ASC
+                WHERE d.is_sold = 1
+                  AND d.sale_date = ?
+                ORDER BY s.code, d.color
             `;
-            const dressesRes = await db.select<SoldDressInfo[]>(query, [dateStr]);
+            const dressesRes = await db.select<Dress[]>(query, [dateStr]);
             setSalesDays(prev =>
                 prev.map(day => (day.sale_date === dateStr ? { ...day, dresses: dressesRes } : day))
             );
@@ -288,10 +211,11 @@ function App() {
         try {
             const db = await getDatabase();
             const res = await db.select<{ code: string }[]>(
-                `SELECT DISTINCT s.code FROM series s
-                                                 JOIN dresses d ON d.series_id = s.id
+                `SELECT DISTINCT s.code
+                 FROM series s
+                          JOIN dresses d ON d.series_id = s.id
                  WHERE d.is_sold = ?
-                 ORDER BY s.code ASC`, [status]
+                 ORDER BY s.code `, [status]
             );
             setAvailableSeries(res.map(s => s.code));
         } catch (err) {
@@ -416,7 +340,7 @@ function App() {
             await loadInventoryGroups();
 
             if (finalSaleDate && expandedDate === finalSaleDate) {
-                const refreshedRes = await db.select<SoldDressInfo[]>(
+                const refreshedRes = await db.select<Dress[]>(
                     `SELECT d.id, s.code, s.title, d.color, d.size, d.sold_price, d.sale_date
                      FROM dresses d JOIN series s ON d.series_id = s.id
                      WHERE d.is_sold = 1 AND d.sale_date = ?`, [finalSaleDate]
@@ -425,7 +349,7 @@ function App() {
             }
 
             if (expandedInventorySeries === selectedSeries) {
-                const refreshedInv = await db.select<InventoryDressItem[]>(
+                const refreshedInv = await db.select<InventoryGroup['dresses']>(
                     `SELECT d.id, d.color, d.size FROM dresses d JOIN series s ON d.series_id = s.id
                      WHERE s.code = ? AND d.is_sold = 0`, [selectedSeries]
                 );
@@ -473,7 +397,7 @@ function App() {
         }
     };
 
-    const handleAddDressToList = (e: React.FormEvent) => {
+    const handleAddDressToList = (e: SyntheticEvent) => {
         e.preventDefault();
         if (!color.trim() || !size.trim()) return;
         const formattedColor = color.trim().toLowerCase();
@@ -551,17 +475,20 @@ function App() {
         try {
             const db = await getDatabase();
             const query = `
-                SELECT s.id as series_id, s.code, s.title, s.price,
+                SELECT s.id                 as series_id,
+                       s.code,
+                       s.title,
+                       s.price,
                        MIN(b.delivery_date) as first_added,
-                       COUNT(d.id) as total_count
+                       COUNT(d.id)          as total_count
                 FROM series s
                          JOIN dresses d ON d.series_id = s.id
                          JOIN batches b ON s.batch_id = b.id
                 WHERE d.is_sold = 0
                 GROUP BY s.id
-                ORDER BY s.code ASC
+                ORDER BY s.code
             `;
-            const res = await db.select<InventorySeriesGroup[]>(query);
+            const res = await db.select<InventoryGroup[]>(query);
             setInventoryGroups(res);
         } catch (err) {
             console.error(err);
@@ -580,10 +507,11 @@ function App() {
                 SELECT d.id, d.color, d.size
                 FROM dresses d
                          JOIN series s ON d.series_id = s.id
-                WHERE s.code = ? AND d.is_sold = 0
-                ORDER BY d.color ASC, d.size ASC
+                WHERE s.code = ?
+                  AND d.is_sold = 0
+                ORDER BY d.color, d.size
             `;
-            const res = await db.select<InventoryDressItem[]>(query, [code]);
+            const res = await db.select<InventoryGroup['dresses']>(query, [code]);
             setInventoryGroups(prev => prev.map(item => item.code === code ? { ...item, dresses: res } : item));
             setExpandedInventorySeries(code);
         } catch (err) {
@@ -591,7 +519,7 @@ function App() {
         }
     };
 
-    const handleStartEditSeries = (group: InventorySeriesGroup) => {
+    const handleStartEditSeries = (group: InventoryGroup) => {
         setEditingSeriesId(group.series_id);
         setEditCode(group.code);
         setEditTitle(group.title);
@@ -623,7 +551,7 @@ function App() {
             await db.execute("DELETE FROM dresses WHERE series_id = ? AND is_sold = 0", [seriesId]);
 
             // Перевіряємо, чи в серії залишилися хоча б продані сукні. Якщо ні — видаляємо й саму серію
-            const checkSold = await db.select<any[]>("SELECT id FROM dresses WHERE series_id = ? LIMIT 1", [seriesId]);
+            const checkSold = await db.select<{ id: number}[]>("SELECT id FROM dresses WHERE series_id = ? LIMIT 1", [seriesId]);
             if (checkSold.length === 0) {
                 await db.execute("DELETE FROM series WHERE id = ?", [seriesId]);
             }
@@ -645,12 +573,14 @@ function App() {
 
             // Оновлюємо вміст розгорнутої папки, щоб вона відразу перерендЕрилась
             const query = `
-            SELECT d.id, d.color, d.size
-            FROM dresses d JOIN series s ON d.series_id = s.id
-            WHERE s.code = ? AND d.is_sold = 0
-            ORDER BY d.color ASC, d.size ASC
-        `;
-            const res = await db.select<InventoryDressItem[]>(query, [code]);
+                SELECT d.id, d.color, d.size
+                FROM dresses d
+                         JOIN series s ON d.series_id = s.id
+                WHERE s.code = ?
+                  AND d.is_sold = 0
+                ORDER BY d.color, d.size
+            `;
+            const res = await db.select<InventoryGroup['dresses']>(query, [code]);
             setInventoryGroups(prev => prev.map(item => item.code === code ? { ...item, dresses: res } : item));
         } catch (err) {
             console.error("Помилка видалення сукні:", err);
@@ -778,8 +708,8 @@ function App() {
             const dayDate = normalizeDate(day.sale_date);
             if (cleanSearchDate) return dayDate === cleanSearchDate;
             if (cleanStartDate && dayDate < cleanStartDate) return false;
-            if (cleanEndDate && dayDate > cleanEndDate) return false;
-            return true;
+            return !(cleanEndDate && dayDate > cleanEndDate);
+
         });
 
         let totalDresses = 0;
@@ -1016,7 +946,7 @@ function App() {
                                         {availableColors.map((c) => {
                                             const style = getColorStyle(c);
                                             return (
-                                                <button key={c} onClick={() => handleColorSelect(c)} className={`group relative flex items-center justify-center min-w-[70px] h-[45px] rounded-full transition-all border shadow-sm px-2 ${selectedColor === c ? "border-indigo-600 ring-4 ring-indigo-600/20 scale-105 font-bold" : "border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-550"}`} style={{ background: style.bg, color: style.text }}>
+                                                <button key={c} onClick={() => handleColorSelect(c)} className={`group relative flex items-center justify-center min-w-17.5 h-11.25 rounded-full transition-all border shadow-sm px-2 ${selectedColor === c ? "border-indigo-600 ring-4 ring-indigo-600/20 scale-105 font-bold" : "border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-550"}`} style={{ background: style.bg, color: style.text }}>
                                                     <span className="text-[10px] text-center font-bold tracking-tight uppercase max-w-full truncate drop-shadow-[0_0.5px_1px_rgba(0,0,0,0.15)]">{c.charAt(0).toUpperCase() + c.slice(1)}</span>
                                                 </button>
                                             );
@@ -1030,7 +960,7 @@ function App() {
                                 {!selectedColor ? ( <p className="text-xs text-slate-400 dark:text-slate-500 italic py-2">Спочатку оберіть колір...</p> ) : availableSizes.length === 0 ? ( <p className="text-xs text-rose-500 dark:text-rose-450 font-medium py-2">Немає доступних розмірів</p> ) : (
                                     <div className="flex flex-wrap gap-2">
                                         {availableSizes.map((s) => (
-                                            <button key={s} onClick={() => handleSizeSelect(s)} className={`min-w-[50px] h-[40px] px-3 rounded-lg text-sm font-bold tracking-wide transition-all border flex items-center justify-center ${selectedSize === s ? "bg-indigo-600 border-indigo-600 text-white dark:bg-indigo-550 dark:border-indigo-550 shadow-md shadow-indigo-600/10 scale-105" : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-550"}`}>
+                                            <button key={s} onClick={() => handleSizeSelect(s)} className={`min-w-12.5 h-10 px-3 rounded-lg text-sm font-bold tracking-wide transition-all border flex items-center justify-center ${selectedSize === s ? "bg-indigo-600 border-indigo-600 text-white dark:bg-indigo-550 dark:border-indigo-550 shadow-md shadow-indigo-600/10 scale-105" : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-550"}`}>
                                                 {s}
                                             </button>
                                         ))}
@@ -1196,7 +1126,7 @@ function App() {
                                         <div className="space-y-3">
                                             <div className="text-xs text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 font-mono space-y-1 shadow-sm">
                                                 <div>🇺🇦 Продано за: <strong className="text-emerald-600 dark:text-emerald-450 font-sans text-sm">{(foundDress.sold_price || 0).toLocaleString()} грн</strong></div>
-                                                {foundDress.sale_date && ( <div className="text-slate-400 dark:text-slate-500 text-[11px]">📅 Дата продажу: <span className="font-sans text-slate-600 dark:text-slate-300 font-medium">{new Date(foundDress.sale_date).toLocaleDateString("uk-UA")}</span></div> )}
+                                                {foundDress.sale_date && ( <div className="text-slate-400 dark:text-slate-500 text-[11px]">📅 Дата продажу: <span className="font-sans text-slate-600 dark:text-slate-300 font-medium">{formatDateUk(foundDress.sale_date)}</span></div> )}
                                             </div>
                                             <button type="button" onClick={toggleSoldStatus} className="w-full bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-450 border border-rose-200 dark:border-rose-900 hover:bg-rose-50 dark:hover:bg-rose-955/30 font-semibold py-2.5 px-4 rounded-xl text-sm transition-all shadow-sm">
                                                 ↩️ Повернути в продаж
@@ -1242,8 +1172,7 @@ function App() {
                                             const selectedCurrency = bulkCartCurrencies[seriesCode] || "UAH";
 
                                             // Отримуємо значення інпуту для цієї серії
-                                            const inputEl = document.getElementById(`price-${seriesCode}`) as HTMLInputElement;
-                                            const enteredPrice = inputEl ? parseFloat(inputEl.value) || 0 : 0;
+                                            const enteredPrice = parseFloat(bulkCartPrices[seriesCode] || "") || 0
 
                                             // Розраховуємо еквіваленти для відображення підказок під інпутом
                                             const displayInUah = selectedCurrency === "USD" ? (enteredPrice * usdRate) : enteredPrice;
@@ -1267,7 +1196,7 @@ function App() {
                                                                         type="button"
                                                                         onClick={() => {
                                                                             setBulkCartCurrencies(prev => ({ ...prev, [seriesCode]: "USD" }));
-                                                                            setBulkCart([...bulkCart]); // примусове оновлення розрахунків
+                                                                            //setBulkCart([...bulkCart]); // примусове оновлення розрахунків
                                                                         }}
                                                                         className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold transition-all ${selectedCurrency === "USD" ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs" : "text-slate-400 dark:text-slate-500"}`}
                                                                     >
@@ -1277,7 +1206,7 @@ function App() {
                                                                         type="button"
                                                                         onClick={() => {
                                                                             setBulkCartCurrencies(prev => ({ ...prev, [seriesCode]: "UAH" }));
-                                                                            setBulkCart([...bulkCart]);
+                                                                            //setBulkCart([...bulkCart]);
                                                                         }}
                                                                         className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold transition-all ${selectedCurrency === "UAH" ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs" : "text-slate-400 dark:text-slate-500"}`}
                                                                     >
@@ -1304,7 +1233,7 @@ function App() {
                                                             {enteredPrice > 0 && (
                                                                 <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 font-bold block">
                                             {selectedCurrency === "USD"
-                                                ? `(= ${Math.round(displayInUah).toLocaleString()} грн)`
+                                                ? `(= ${formatCurrencyUah(displayInUah)} грн)`
                                                 : `(= $${displayInUsd.toFixed(1)})`
                                             }
                                         </span>
@@ -1336,13 +1265,12 @@ function App() {
 
                                     <div className="border-t border-slate-100 dark:border-slate-800 pt-4 flex flex-col sm:flex-row justify-between items-center gap-3">
                                         <div className="text-left font-sans">
-                                            <span className="text-xs text-slate-400 dark:text-slate-500 block">Загальна сума чека:</span>
+                                            <span className="text-xs text-slate-400 dark:text-slate-500 block">Загsetальна сума чека:</span>
                                             <strong className="text-xl text-slate-900 dark:text-white font-black">
                                                 {(() => {
                                                     let totalUah = 0;
                                                     Object.keys(groupedBySeries).forEach(code => {
-                                                        const input = document.getElementById(`price-${code}`) as HTMLInputElement;
-                                                        const enteredPrice = input ? parseFloat(input.value) || 0 : 0;
+                                                        const enteredPrice = parseFloat(bulkCartPrices[code] || "") || 0;
                                                         const selectedCurrency = bulkCartCurrencies[code] || "UAH";
 
                                                         const uahPrice = selectedCurrency === "USD"
@@ -1356,9 +1284,9 @@ function App() {
 
                                                     return (
                                                         <>
-                                                            {Math.round(totalUah).toLocaleString("uk-UA")} грн
+                                                            {formatCurrencyUah(totalUah)} грн
                                                             <span className="text-sm font-mono font-bold text-emerald-600 dark:text-emerald-455 ml-2">
-                                        (${totalUsd.toLocaleString(undefined, { maximumFractionDigits: 1 })})
+                                        ({formatCurrencyUsd(totalUsd)})
                                     </span>
                                                         </>
                                                     );
@@ -1497,10 +1425,10 @@ function App() {
                                                     <div className="bg-white dark:bg-slate-900 p-2 rounded-lg border border-slate-200/60 dark:border-slate-800">
                                                         <span className="text-slate-400 text-[10px] block">Каса:</span>
                                                         <strong className="text-emerald-600 dark:text-emerald-450 font-bold text-sm block leading-tight">
-                                                            {Math.round(salesAnalytics.totalUah).toLocaleString("uk-UA")} грн
+                                                            {formatCurrencyUah(salesAnalytics.totalUah)} грн
                                                         </strong>
                                                         <span className="text-[10px] font-mono text-slate-400 block">
-                                            (${salesAnalytics.totalUsd.toLocaleString(undefined, { maximumFractionDigits: 1 })})
+                                            ({formatCurrencyUsd(salesAnalytics.totalUsd)})
                                         </span>
                                                     </div>
                                                 </div>
@@ -1536,7 +1464,7 @@ function App() {
                                                     <div className="flex items-center gap-3">
                                                         <span className="text-xl">{isExpanded ? "📂" : "📁"}</span>
                                                         <div>
-                                                            <span className="font-semibold text-slate-700 dark:text-slate-300 block">{new Date(day.sale_date).toLocaleDateString("uk-UA", { day: "numeric", month: "long", year: "numeric" })}</span>
+                                                            <span className="font-semibold text-slate-700 dark:text-slate-300 block">{formatDateUk(day.sale_date)}</span>
                                                             <span className="text-xs text-slate-400 dark:text-slate-500">Календарний день продажу</span>
                                                         </div>
                                                     </div>
@@ -1570,7 +1498,7 @@ function App() {
                                                                         <tr key={dress.id} className="hover:bg-slate-50/50 dark:hover:bg-slate-800/30 transition-colors">
                                                                             <td className="p-2.5 text-slate-400 dark:text-slate-500 font-bold">#{dress.id}</td>
                                                                             <td className="p-2.5 text-indigo-600 dark:text-indigo-400 font-bold">{dress.code}</td>
-                                                                            <td className="p-2.5 font-sans truncate max-w-[150px]">{dress.title}</td>
+                                                                            <td className="p-2.5 font-sans truncate max-w-37.5">{dress.title}</td>
                                                                             <td className="p-2.5 font-sans capitalize">{dress.color}</td>
                                                                             <td className="p-2.5 font-bold"><span className="text-slate-700 dark:text-slate-300">{dress.size}</span></td>
 
@@ -1626,9 +1554,9 @@ function App() {
                                                                                 ) : (
                                                                                     <div className="flex items-center justify-end gap-3.5">
                                                                                         <div>
-                                                                                            <span className="text-emerald-600 dark:text-emerald-450 font-bold">{dress.sold_price.toLocaleString("uk-UA")} грн</span>
+                                                                                            <span className="text-emerald-600 dark:text-emerald-450 font-bold">{formatCurrencyUah((dress.sold_price ?? 0))} грн</span>
                                                                                             <span className="text-[11px] text-slate-400 dark:text-slate-500 font-mono block">
-                                                                                (${usdRate > 0 ? (dress.sold_price / usdRate).toFixed(1) : "0.0"})
+                                                                                (${usdRate > 0 ? ((dress.sold_price ?? 0) / usdRate).toFixed(1) : "0.0"})
                                                                             </span>
                                                                                         </div>
 
@@ -1639,7 +1567,7 @@ function App() {
                                                                                                     title="Редагувати ціну продажу"
                                                                                                     onClick={() => {
                                                                                                         setEditingDressId(dress.id);
-                                                                                                        setEditDressSalePrice(dress.sold_price.toString());
+                                                                                                        setEditDressSalePrice((dress.sold_price ?? 0).toString());
                                                                                                         setEditDressSaleCurrency("UAH");
                                                                                                     }}
                                                                                                     className="p-1.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-slate-500 dark:text-slate-450 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
@@ -1669,9 +1597,9 @@ function App() {
                                                         <div className="mt-2.5 text-right px-1">
                                                             <span className="text-xs text-slate-400 dark:text-slate-500 mr-1.5 font-medium">Каса за день:</span>
                                                             <strong className="text-base text-slate-800 dark:text-white font-extrabold">
-                                                                {Math.round(dayTotalUah).toLocaleString("uk-UA")} грн
+                                                                {formatCurrencyUah(dayTotalUah)} грн
                                                                 <span className="text-sm font-mono font-bold text-emerald-600 dark:text-emerald-450 ml-2">
-                                                    (${dayTotalUsd.toLocaleString(undefined, { maximumFractionDigits: 1 })})
+                                                    ({formatCurrencyUsd(dayTotalUsd)})
                                                 </span>
                                                             </strong>
                                                         </div>
@@ -1911,7 +1839,7 @@ function App() {
                                                                 Серія {group.code} <span className="font-sans font-normal text-slate-500 dark:text-slate-400 text-sm">— {group.title}</span>
                                                             </span>
                                                                 <span className="text-xs text-slate-400 dark:text-slate-500">
-                                                                Додано: {new Date(group.first_added).toLocaleDateString("uk-UA")} • Ціна серії: ${group.price}
+                                                                Додано: {formatDateUk(group.first_added)} • Ціна серії: ${group.price}
                                                             </span>
                                                             </div>
                                                         </button>
@@ -1944,7 +1872,7 @@ function App() {
                                                                     <div key={colorName} className="bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs flex flex-col sm:flex-row sm:items-center gap-3">
                                                                         {/* 🎨 Оновлена жива плашка кольору замість стандартної сірої */}
                                                                         <span
-                                                                            className="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide border border-black/5 shadow-xs capitalize min-w-[100px] text-center drop-shadow-[0_0.5px_1px_rgba(0,0,0,0.1)] font-sans animate-fade"
+                                                                            className="inline-block px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wide border border-black/5 shadow-xs min-w-25 text-center drop-shadow-[0_0.5px_1px_rgba(0,0,0,0.1)] font-sans animate-fade"
                                                                             style={{
                                                                                 background: style.bg,
                                                                                 color: style.text
