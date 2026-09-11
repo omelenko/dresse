@@ -1,11 +1,11 @@
 import {SyntheticEvent, useEffect, useMemo, useState} from "react";
-import {fetch as tauriFetch} from "@tauri-apps/plugin-http";
 import {Currency, Dress, InventoryGroup, NewDressItem, SalesDaySummary, Theme} from "./types";
 import {getColorStyle, SUPPORTED_COLORS} from "./utils/colors.ts";
 import {formatCurrencyUah, formatCurrencyUsd, formatDateUk} from "./utils/formatters.ts";
 import { dressService } from "./services/dressService.ts";
 import { seriesService} from "./services/seriesService.ts";
 import {initDatabase} from "./services/database.ts";
+import {useCurrencyRate} from "./hooks/useCurrencyRate.ts";
 
 function App() {
     const [dbReady, setDbReady] = useState(false);
@@ -13,8 +13,7 @@ function App() {
     const [message, setMessage] = useState({ text: "", type: "" });
 
     // --- СИСТЕМА ВАЛЮТ (АВТОКУРС НБУ) ---
-    const [usdRate, setUsdRate] = useState<number>(41.5);
-    const [isRateLoading, setIsRateLoading] = useState<boolean>(true);
+    const { usdRate, setUsdRate, isRateLoading} = useCurrencyRate(41.5);
 
     const [searchStatus, setSearchStatus] = useState<0 | 1>(0);
     const [salesDays, setSalesDays] = useState<SalesDaySummary[]>([]);
@@ -115,52 +114,10 @@ function App() {
     }, [searchStatus, dbReady]);
 
     useEffect(() => {
-        void fetchCurrentUsdRate();
         initDatabase()
             .then(() => setDbReady(true))
             .catch((err) => console.error("Помилка БД:", err));
     }, []);
-
-    const fetchCurrentUsdRate = async () =>
-    {
-        try {
-            setIsRateLoading(true);
-            const response = await tauriFetch(
-                "https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD&type=json",
-                {
-                    method: "GET",
-                    headers: { "Accept": "application/json" }
-                }
-            );
-
-            if (!response.ok) {
-                alert(`Сервер НБУ повернув статус: ${response.status}`);
-                return
-            }
-
-            const resData = await response.json();
-            const data = Array.isArray(resData) ? resData : (resData as any).data;
-
-            if (data && data.length > 0) {
-                const rawRate = data[0].rate;
-                if (rawRate) {
-                    const officialRate = parseFloat(rawRate);
-                    if (!isNaN(officialRate) && officialRate > 0) {
-                        const roundedRate = Math.round(officialRate * 100) / 100;
-                        setUsdRate(roundedRate);
-                        console.log(`[Tauri Network] Успіх! Курс від НБУ: ${roundedRate} грн`);
-                        return;
-                    }
-                }
-            }
-            alert("Некоректний формат відповіді API");
-            return;
-        } catch (err) {
-            console.error("Помилка автоматичного завантаження курсу валют:", err);
-        } finally {
-            setIsRateLoading(false);
-        }
-    };
 
     const loadSalesDays = async () =>
     {
