@@ -1,10 +1,11 @@
 import {SyntheticEvent, useEffect, useMemo, useState} from "react";
-import {getDatabase} from "./services/db/db.ts";
 import {fetch as tauriFetch} from "@tauri-apps/plugin-http";
 import {Currency, Dress, InventoryGroup, NewDressItem, SalesDaySummary, Theme} from "./types";
 import {getColorStyle, SUPPORTED_COLORS} from "./utils/colors.ts";
 import {formatCurrencyUah, formatCurrencyUsd, formatDateUk} from "./utils/formatters.ts";
-//import { formatDateUk, formatCurrencyUah, formatCurrencyUsd } from "./utils/formatters";
+import { dressService } from "./services/dressService.ts";
+import { seriesService} from "./services/seriesService.ts";
+import {initDatabase} from "./services/database.ts";
 
 function App() {
     const [dbReady, setDbReady] = useState(false);
@@ -107,24 +108,21 @@ function App() {
             setFoundDress(null);
             setAvailableColors([]);
             setAvailableSizes([]);
-            loadSeriesList(searchStatus);
-            loadSalesDays();
-            loadInventoryGroups();
+            void loadSeriesList(searchStatus);
+            void loadSalesDays();
+            void loadInventoryGroups();
         }
     }, [searchStatus, dbReady]);
 
     useEffect(() => {
-        fetchCurrentUsdRate();
-        getDatabase()
-            .then(async (db) => {
-                try { await db.execute("ALTER TABLE dresses ADD COLUMN sold_price REAL DEFAULT NULL"); } catch(e){}
-                try { await db.execute("ALTER TABLE dresses ADD COLUMN sale_date TEXT DEFAULT NULL"); } catch(e){}
-                setDbReady(true);
-            })
+        void fetchCurrentUsdRate();
+        initDatabase()
+            .then(() => setDbReady(true))
             .catch((err) => console.error("Помилка БД:", err));
     }, []);
 
-    const fetchCurrentUsdRate = async () => {
+    const fetchCurrentUsdRate = async () =>
+    {
         try {
             setIsRateLoading(true);
             const response = await tauriFetch(
@@ -136,7 +134,8 @@ function App() {
             );
 
             if (!response.ok) {
-                throw new Error(`Сервер НБУ повернув статус: ${response.status}`);
+                alert(`Сервер НБУ повернув статус: ${response.status}`);
+                return
             }
 
             const resData = await response.json();
@@ -154,7 +153,8 @@ function App() {
                     }
                 }
             }
-            throw new Error("Некоректний формат відповіді API");
+            alert("Некоректний формат відповіді API");
+            return;
         } catch (err) {
             console.error("Помилка автоматичного завантаження курсу валют:", err);
         } finally {
@@ -162,439 +162,263 @@ function App() {
         }
     };
 
-    const loadSalesDays = async () => {
-        try {
-            const db = await getDatabase();
-            const query = `
-                SELECT 
-                    d.sale_date,
-                    COUNT(d.id) as total_count,
-                    SUM(sold_price) as total_day_price
-                FROM dresses d
-                WHERE d.is_sold = 1 AND d.sale_date IS NOT NULL
-                GROUP BY d.sale_date
-                ORDER BY d.sale_date DESC
-            `;
-            const res = await db.select<{ sale_date: string; total_count: number; total_day_price: number}[]>(query);
+    const loadSalesDays = async () =>
+    {
+        try
+        {
+            const res = await dressService.getSalesDaysSummary();
             setSalesDays(res);
-        } catch (err) {
-            console.error(err);
+        }
+        catch (err)
+        {
+            console.error("Помилка завантаження історії продажів:", err);
         }
     };
 
-    const toggleDateFolder = async (dateStr: string) => {
-        if (expandedDate === dateStr) {
+    const toggleDateFolder = async (dateStr: string) =>
+    {
+        if (expandedDate === dateStr)
+        {
             setExpandedDate(null);
             return;
         }
-        try {
-            const db = await getDatabase();
-            const query = `
-                SELECT d.id, s.code, s.title, d.color, d.size, d.sold_price, d.sale_date
-                FROM dresses d
-                         JOIN series s ON d.series_id = s.id
-                WHERE d.is_sold = 1
-                  AND d.sale_date = ?
-                ORDER BY s.code, d.color
-            `;
-            const dressesRes = await db.select<Dress[]>(query, [dateStr]);
+        try
+        {
+            const dressesRes = await dressService.getSoldDressesByDate(dateStr);
             setSalesDays(prev =>
-                prev.map(day => (day.sale_date === dateStr ? { ...day, dresses: dressesRes } : day))
+                prev.map(day => (day.sale_date === dateStr ? { ...day, dresses: dressesRes} : day))
             );
-            setExpandedDate(dateStr);
+            setExpandedDate(dateStr)
+        }
+        catch (err)
+        {
+            console.error("Помилка завантаження суконь за день:", err);
+        }
+    };
+
+    const loadInventoryGroups = async () =>
+    {
+        try
+        {
+            const res = await dressService.getInventoryGroups();
+            setInventoryGroups(res);
         } catch (err) {
+            console.error("Помилка завантаження складу:", err);
+        }
+    };
+
+    const toggleInventoryFolder = async (code: string) => {
+        if (expandedInventorySeries === code)
+        {
+            setExpandedInventorySeries(null);
+            return;
+        }
+        try
+        {
+            const res = await dressService.getDressesBySeriesCode(code);
+            setInventoryGroups(prev => prev.map(item => item.code === code ? { ...item, dresses: res } : item));
+            setExpandedInventorySeries(code);
+        }
+        catch (err)
+        {
             console.error(err);
         }
     };
 
-    const loadSeriesList = async (status: number) => {
-        try {
-            const db = await getDatabase();
-            const res = await db.select<{ code: string }[]>(
-                `SELECT DISTINCT s.code
-                 FROM series s
-                          JOIN dresses d ON d.series_id = s.id
-                 WHERE d.is_sold = ?
-                 ORDER BY s.code `, [status]
-            );
-            setAvailableSeries(res.map(s => s.code));
-        } catch (err) {
-            console.error(err);
+    const loadSeriesList = async (status: number) =>
+    {
+        try
+        {
+            const codes = await seriesService.getSeriesCodesByStatus(status);
+            setAvailableSeries(codes);
+        }
+        catch (err)
+        {
+            console.error("Помилка завантаження серій:", err);
         }
     };
 
-    const handleSeriesSelect = async (code: string) => {
+    const handleSeriesSelect = async (code: string) =>
+    {
         setSelectedSeries(code);
         setSelectedColor("");
         setSelectedSize("");
         setFoundDress(null);
         setAvailableSizes([]);
-        if (!code) {
+        if (!code)
+        {
             setAvailableColors([]);
             return;
         }
-        try {
-            const db = await getDatabase();
-            const res = await db.select<{ color: string }[]>(
-                `SELECT DISTINCT d.color FROM dresses d
-                                                  JOIN series s ON d.series_id = s.id
-                 WHERE s.code = ? AND d.is_sold = ?`, [code, searchStatus]
-            );
-            setAvailableColors(res.map(c => c.color));
-        } catch (err) {
+        try
+        {
+            const colors = await seriesService.getColorsBySeries(code, searchStatus);
+            setAvailableColors(colors);
+        }
+        catch (err)
+        {
             console.error(err);
         }
     };
 
-    const handleColorSelect = async (colorVal: string) => {
+    const handleColorSelect = async (colorVal: string) =>
+    {
         setSelectedColor(colorVal);
         setSelectedSize("");
         setFoundDress(null);
-        if (!colorVal) {
+        if (!colorVal)
+        {
             setAvailableSizes([]);
             return;
         }
-        try {
-            const db = await getDatabase();
-            const res = await db.select<{ size: string }[]>(
-                `SELECT DISTINCT d.size FROM dresses d
-                                                 JOIN series s ON d.series_id = s.id
-                 WHERE s.code = ? AND d.color = ? AND d.is_sold = ?`, [selectedSeries, colorVal, searchStatus]
-            );
-            setAvailableSizes(res.map(s => s.size));
-        } catch (err) {
-            console.error(err);
+        try
+        {
+            const sizes = await seriesService.getSizesBySeriesAndColor(selectedSeries, colorVal, searchStatus);
+            setAvailableSizes(sizes);
+        }
+        catch (err)
+        {
+            console.error("Помилка вибору кольору:", err);
         }
     };
 
-    const handleSizeSelect = async (sizeName: string) => {
+    const handleSizeSelect = async (sizeName: string) =>
+    {
         setSelectedSize(sizeName);
         if (!selectedSeries || !selectedColor) return;
-        try {
-            const db = await getDatabase();
-            const query = `
-                SELECT d.*, s.code, s.price, s.title,
-                       COUNT(*) OVER() as total_count
-                FROM dresses d
-                         JOIN series s ON d.series_id = s.id
-                WHERE (s.code = ? OR CAST(s.code AS TEXT) = ?)
-                  AND d.color = ?
-                  AND d.size = ?
-                  AND d.is_sold = ?
-                    LIMIT 1
-            `;
-            const res = await db.select<Dress[]>(query, [
-                selectedSeries,
-                selectedSeries,
-                selectedColor.toLowerCase(),
-                sizeName.toUpperCase(),
-                searchStatus
-            ]);
-
-            if (res.length > 0) {
-                setFoundDress(res[0]);
-                if (res[0].is_sold === 0) {
-                    setCustomSalePrice(""); // Залишаємо інпут порожнім, бо закупка не дорівнює продажу
-                }
-            } else {
-                setFoundDress(null);
+        try
+        {
+            const dress = await seriesService.findDress(selectedSeries, selectedColor, sizeName, searchStatus);
+            setFoundDress(dress);
+            if (dress && dress.is_sold === 0)
+            {
+                setCustomSalePrice("");
             }
-        } catch (err) {
-            console.error(err);
+        }
+        catch (err)
+        {
+            console.error("Помилка пошуку сукні:", err);
         }
     };
 
-    const toggleSoldStatus = async () => {
-        if (!foundDress || !selectedSize) return;
-
-        const isSelling = foundDress.is_sold === 0;
-        const newStatus = isSelling ? 1 : 0;
-        let finalSoldPrice: number | null = null;
-        let finalSaleDate: string | null = null;
-
-        if (isSelling) {
-            const inputPrice = parseFloat(customSalePrice) || 0;
-
-            if (!inputPrice || inputPrice <= 0) {
-                setMessage({ text: "Будь ласка, вкажіть реальну ціну продажу сукні!", type: "error" });
-                return;
-            }
-
-            finalSoldPrice = saleCurrency === "USD"
-                ? (inputPrice * usdRate)
-                : inputPrice;
-            finalSaleDate = new Date().toISOString().split("T")[0];
-        }
-
-        try {
-            const db = await getDatabase();
-            await db.execute(
-                "UPDATE dresses SET is_sold = ?, sold_price = ?, sale_date = ? WHERE id = ?",
-                [newStatus, finalSoldPrice, finalSaleDate, foundDress.id]
-            );
-
-            setCustomSalePrice("");
-            setMessage({ text: "", type: "" });
-
-            await loadSalesDays();
-            await loadInventoryGroups();
-
-            if (finalSaleDate && expandedDate === finalSaleDate) {
-                const refreshedRes = await db.select<Dress[]>(
-                    `SELECT d.id, s.code, s.title, d.color, d.size, d.sold_price, d.sale_date
-                     FROM dresses d JOIN series s ON d.series_id = s.id
-                     WHERE d.is_sold = 1 AND d.sale_date = ?`, [finalSaleDate]
-                );
-                setSalesDays(prev => prev.map(day => day.sale_date === finalSaleDate ? { ...day, dresses: refreshedRes } : day));
-            }
-
-            if (expandedInventorySeries === selectedSeries) {
-                const refreshedInv = await db.select<InventoryGroup['dresses']>(
-                    `SELECT d.id, d.color, d.size FROM dresses d JOIN series s ON d.series_id = s.id
-                     WHERE s.code = ? AND d.is_sold = 0`, [selectedSeries]
-                );
-                setInventoryGroups(prev => prev.map(item => item.code === selectedSeries ? { ...item, dresses: refreshedInv } : item));
-            }
-
-            const currentSeries = selectedSeries;
-            const currentColor = selectedColor;
-            const currentSize = selectedSize;
-
-            await loadSeriesList(searchStatus);
-
-            if (currentSeries) {
-                const resColors = await db.select<{ color: string }[]>(
-                    `SELECT DISTINCT d.color FROM dresses d JOIN series s ON d.series_id = s.id
-                     WHERE s.code = ? AND d.is_sold = ?`, [currentSeries, searchStatus]
-                );
-                const updatedColors = resColors.map(c => c.color);
-                setAvailableColors(updatedColors);
-
-                if (currentColor && updatedColors.includes(currentColor)) {
-                    const resSizes = await db.select<{ size: string }[]>(
-                        `SELECT DISTINCT d.size FROM dresses d JOIN series s ON d.series_id = s.id
-                         WHERE s.code = ? AND d.color = ? AND d.is_sold = ?`, [currentSeries, currentColor, searchStatus]
-                    );
-                    const updatedSizes = resSizes.map(s => s.size);
-                    setAvailableSizes(updatedSizes);
-
-                    if (updatedSizes.includes(currentSize)) {
-                        handleSizeSelect(currentSize);
-                    } else {
-                        setFoundDress(null);
-                        setSelectedSize("");
-                    }
-                } else {
-                    setSelectedColor("");
-                    setSelectedSize("");
-                    setAvailableSizes([]);
-                    setFoundDress(null);
-                }
-            }
-        } catch (err) {
-            console.error(err);
-            setMessage({ text: `Помилка бази даних: ${String(err)}`, type: "error" });
-        }
-    };
-
-    const handleAddDressToList = (e: SyntheticEvent) => {
-        e.preventDefault();
-        if (!color.trim() || !size.trim()) return;
-        const formattedColor = color.trim().toLowerCase();
-        const formattedSize = size.trim().toUpperCase();
-        setItemsToCreate([...itemsToCreate, { color: formattedColor, size: formattedSize }]);
-        if (!isColorLocked) setColor("");
-        if (!isSizeLocked) setSize("");
-    };
-
-    const handleSaveBatch = async () => {
-        if (!seriesCode.trim() || itemsToCreate.length === 0) {
+    const handleSaveBatch = async () =>
+    {
+        if (!seriesCode.trim() || itemsToCreate.length === 0)
+        {
             let messageText = !seriesCode.trim() ? "Заповніть серію!" : "Додайте хоча б одне плаття!";
             setMessage({ text: messageText, type: "error" });
             return;
         }
 
-        try {
-            const db = await getDatabase();
-            const cleanCode = seriesCode.trim();
-            let seriesId: number | undefined;
+        try
+        {
+            await seriesService.saveBatchSupply(seriesCode, seriesTitle, seriesPrice, itemsToCreate);
 
-            const existingSeries = await db.select<{ id: number; price: number; title: string }[]>(
-                "SELECT id, price, title FROM series WHERE code = ? OR CAST(code AS TEXT) = ? LIMIT 1",
-                [cleanCode, cleanCode]
-            );
-
-            if (existingSeries.length > 0) {
-                seriesId = existingSeries[0].id;
-                const finalPrice = seriesPrice ? parseFloat(seriesPrice) : existingSeries[0].price;
-                const finalTitle = seriesTitle.trim() ? seriesTitle.trim() : existingSeries[0].title;
-
-                await db.execute(
-                    "UPDATE series SET price = ?, title = ? WHERE id = ?",
-                    [finalPrice, finalTitle, seriesId]
-                );
-            } else {
-                if (!seriesPrice || parseFloat(seriesPrice) <= 0) {
-                    setMessage({ text: "Для нової серії обов'язково вкажіть ціну закупки в доларах!", type: "error" });
-                    return;
-                }
-                const today = new Date().toISOString().split("T")[0];
-                const batchResult = await db.execute(
-                    "INSERT INTO batches (delivery_date, supplier) VALUES (?, ?)",
-                    [today, "Основна поставка"]
-                );
-                const batchId = batchResult.lastInsertId;
-
-                const seriesResult = await db.execute(
-                    "INSERT INTO series (code, title, price, batch_id) VALUES (?, ?, ?, ?)",
-                    [cleanCode, seriesTitle.trim() || "Без назви", parseFloat(seriesPrice), batchId]
-                );
-                seriesId = seriesResult.lastInsertId;
-            }
-
-            if (seriesId === undefined) throw new Error("Помилка серії.");
-
-            for (const item of itemsToCreate) {
-                await db.execute(
-                    "INSERT INTO dresses (series_id, color, size, is_sold) VALUES (?, ?, ?, 0)",
-                    [seriesId, item.color.trim().toLowerCase(), item.size.trim().toUpperCase()]
-                );
-            }
-
-            setMessage({ text: `Успішно збережено сукні серії ${cleanCode} (${itemsToCreate.length} шт.)!`, type: "success" });
-            setSeriesCode(""); setSeriesPrice(""); setSeriesTitle(""); setItemsToCreate([]);
-            loadSeriesList(searchStatus);
-            loadInventoryGroups();
-        } catch (error) {
-            console.error(error);
-            setMessage({ text: `Помилка роботи з базою: ${String(error)}`, type: "error" });
+            setMessage({
+                    text: `Успішно збережено сукні серії ${seriesCode.trim()} (${itemsToCreate.length} шт.)!`,
+                    type: "success"
+                });
+            setSeriesCode("");
+            setSeriesPrice("");
+            setSeriesTitle("");
+            setItemsToCreate([]);
+            await loadSeriesList(searchStatus);
+            await loadInventoryGroups();
+        }
+        catch (error)
+        {
+            console.error("Помилка збереження поставки:", error);
+            setMessage({ text: `Помилка: ${String(error)}`, type: "error" });
         }
     };
 
-    const loadInventoryGroups = async () => {
-        try {
-            const db = await getDatabase();
-            const query = `
-                SELECT s.id                 as series_id,
-                       s.code,
-                       s.title,
-                       s.price,
-                       MIN(b.delivery_date) as first_added,
-                       COUNT(d.id)          as total_count
-                FROM series s
-                         JOIN dresses d ON d.series_id = s.id
-                         JOIN batches b ON s.batch_id = b.id
-                WHERE d.is_sold = 0
-                GROUP BY s.id
-                ORDER BY s.code
-            `;
-            const res = await db.select<InventoryGroup[]>(query);
-            setInventoryGroups(res);
-        } catch (err) {
-            console.error(err);
-        }
-    };
-
-    const toggleInventoryFolder = async (code: string) => {
-        if (expandedInventorySeries === code) {
+    const handleSaveSeriesEdit = async () =>
+    {
+        if (!editCode.trim() || !editPrice || parseFloat(editPrice) <= 0 || editingSeriesId === null) return;
+        try
+        {
+            await seriesService.updateSeries(editingSeriesId, editCode, editTitle, parseFloat(editPrice));
+            setEditingSeriesId(null);
+            await loadInventoryGroups(); // Перезавантажуємо склад
+            await loadSeriesList(searchStatus); // Оновлюємо списки пошуку
             setExpandedInventorySeries(null);
-            return;
         }
-        try {
-            const db = await getDatabase();
-            // 🌟 Додаємо d.id у SELECT, щоб знати точний ідентифікатор кожної штуки
-            const query = `
-                SELECT d.id, d.color, d.size
-                FROM dresses d
-                         JOIN series s ON d.series_id = s.id
-                WHERE s.code = ?
-                  AND d.is_sold = 0
-                ORDER BY d.color, d.size
-            `;
-            const res = await db.select<InventoryGroup['dresses']>(query, [code]);
-            setInventoryGroups(prev => prev.map(item => item.code === code ? { ...item, dresses: res } : item));
-            setExpandedInventorySeries(code);
-        } catch (err) {
-            console.error(err);
+        catch (err)
+        {
+            console.error("Помилка редагування серії:", err);
         }
     };
 
-    const handleStartEditSeries = (group: InventoryGroup) => {
+    const handleDeleteSeriesCompletely = async (seriesId: number) =>
+    {
+        if (!window.confirm("Увага! Ви дійсно хочете повністю видалити цю серію та ВСІ її сукні, які є в наявності?")) return;
+        try
+        {
+            await seriesService.deleteSeriesCompletely(seriesId);
+            setExpandedInventorySeries(null);
+            await loadInventoryGroups();
+            await loadSeriesList(searchStatus);
+        }
+        catch (err)
+        {
+            console.error("Помилка видалення серії:", err);
+        }
+    };
+
+    const handleDeleteSingleDress = async (dressId: number, code: string) =>
+    {
+        if (!window.confirm("Видалити цю конкретну одиницю сукні зі складу?")) return;
+        try
+        {
+            await dressService.deleteDress(dressId);
+            await loadInventoryGroups();
+            const updatedDresses = await dressService.getDressesBySeriesCode(code);
+            setInventoryGroups(prev => prev.map(item => item.code === code ? { ...item, dresses: updatedDresses } : item));
+        }
+        catch (err)
+        {
+            console.error("Помилка видалення сукні:", err);
+        }
+    };
+
+    const handleCancelDressSale = async (dressId: number) =>
+    {
+        if (!window.confirm("Ви впевнені, що хочете скасувати продаж цієї сукні та повернути її на склад?")) return;
+        try
+        {
+            await dressService.updateDressSaleStatus(dressId, 0, null, null);
+            await loadSalesDays();
+            setExpandedDate(null);
+            if(activeTab === "inventory")
+            {
+                await loadInventoryGroups();
+            }
+        }
+        catch (err)
+        {
+            console.error("Помилка скасування продажу:", err);
+            alert("Не вдалося повернути товар в продаж");
+        }
+    };
+
+    const handleStartEditSeries = (group: InventoryGroup) =>
+    {
         setEditingSeriesId(group.series_id);
         setEditCode(group.code);
         setEditTitle(group.title);
         setEditPrice(group.price.toString());
     };
 
-    const handleSaveSeriesEdit = async () => {
-        if (!editCode.trim() || !editPrice || parseFloat(editPrice) <= 0) return;
-        try {
-            const db = await getDatabase();
-            await db.execute(
-                "UPDATE series SET code = ?, title = ?, price = ? WHERE id = ?",
-                [editCode.trim(), editTitle.trim() || "Без назви", parseFloat(editPrice), editingSeriesId]
-            );
-            setEditingSeriesId(null);
-            await loadInventoryGroups(); // Перезавантажуємо склад
-            await loadSeriesList(searchStatus); // Оновлюємо списки пошуку
-
-            setExpandedInventorySeries(null);
-        } catch (err) {
-            console.error("Помилка редагування серії:", err);
-        }
-    };
-
-    const handleDeleteSeriesCompletely = async (seriesId: number) => {
-        if (!window.confirm("Увага! Ви дійсно хочете повністю видалити цю серію та ВСІ її сукні, які є в наявності?")) return;
-        try {
-            const db = await getDatabase();
-            await db.execute("DELETE FROM dresses WHERE series_id = ? AND is_sold = 0", [seriesId]);
-
-            // Перевіряємо, чи в серії залишилися хоча б продані сукні. Якщо ні — видаляємо й саму серію
-            const checkSold = await db.select<{ id: number}[]>("SELECT id FROM dresses WHERE series_id = ? LIMIT 1", [seriesId]);
-            if (checkSold.length === 0) {
-                await db.execute("DELETE FROM series WHERE id = ?", [seriesId]);
-            }
-
-            setExpandedInventorySeries(null);
-            await loadInventoryGroups();
-            await loadSeriesList(searchStatus);
-        } catch (err) {
-            console.error("Помилка видалення серії:", err);
-        }
-    };
-
-    const handleDeleteSingleDress = async (dressId: number, code: string) => {
-        if (!window.confirm("Видалити цю конкретну одиницю сукні зі складу?")) return;
-        try {
-            const db = await getDatabase();
-            await db.execute("DELETE FROM dresses WHERE id = ?", [dressId]);
-            await loadInventoryGroups();
-
-            // Оновлюємо вміст розгорнутої папки, щоб вона відразу перерендЕрилась
-            const query = `
-                SELECT d.id, d.color, d.size
-                FROM dresses d
-                         JOIN series s ON d.series_id = s.id
-                WHERE s.code = ?
-                  AND d.is_sold = 0
-                ORDER BY d.color, d.size
-            `;
-            const res = await db.select<InventoryGroup['dresses']>(query, [code]);
-            setInventoryGroups(prev => prev.map(item => item.code === code ? { ...item, dresses: res } : item));
-        } catch (err) {
-            console.error("Помилка видалення сукні:", err);
-        }
-    };
-
-    const handleExecuteBulkSale = async () => {
+    const handleExecuteBulkSale = async () =>
+    {
         if (bulkCart.length === 0) return;
 
         const seriesGroups: Record<string, number> = {};
         const uniqueCodesInCart = Array.from(new Set(bulkCart.map(item => item.code)));
 
         // Зчитуємо ціни прямо зі стейту bulkCartPrices
-        uniqueCodesInCart.forEach((code) => {
+        uniqueCodesInCart.forEach((code) =>
+        {
             const enteredPrice = parseFloat(bulkCartPrices[code]) || 0;
             const selectedCurrency = bulkCartCurrencies[code] || "UAH";
 
@@ -606,26 +430,23 @@ function App() {
         // Перевірка
         const hasInvalidPrice = uniqueCodesInCart.some(code => !seriesGroups[code] || seriesGroups[code] <= 0);
 
-        if (hasInvalidPrice) {
+        if (hasInvalidPrice)
+        {
             alert("Будь ласка, вкажіть коректну ціну продажу для кожної серії у списку!");
             return;
         }
 
-        if (!window.confirm(`Продати оптом всі вибрані suкні (${bulkCart.length} шт.)?`)) return;
+        if (!window.confirm(`Продати оптом всі вибрані сукні (${bulkCart.length} шт.)?`)) return;
 
-        try {
-            const db = await getDatabase();
+        try
+        {
             const todayDate = new Date().toISOString().split("T")[0];
+            const salePayload = bulkCart.map(item => ({
+                id: item.id,
+                finalPriceInUah: seriesGroups[item.code]
+            }));
 
-            for (const item of bulkCart) {
-                // Беремо вже готову конвертовану ціну в грн з нашого об'єкта seriesGroups
-                const finalSoldPriceInUah = seriesGroups[item.code];
-
-                await db.execute(
-                    "UPDATE dresses SET is_sold = 1, sold_price = ?, sale_date = ? WHERE id = ?",
-                    [finalSoldPriceInUah, todayDate, item.id]
-                );
-            }
+            await dressService.executeBulkSale(salePayload, todayDate);
 
             // Очищаємо все, включаючи ціни
             setBulkCart([]);
@@ -640,27 +461,26 @@ function App() {
             alert("Оптовий чек успішно проведено!");
         } catch (err) {
             console.error("Помилка проведення оптового чека:", err);
+            alert("Не вдалося провести оптовий продаж")
         }
     };
 
-    const handleSaveDressSalePriceEdit = async (dressId: number) => {
+    const handleSaveDressSalePriceEdit = async (dressId: number) =>
+    {
         const parsedPrice = parseFloat(editDressSalePrice);
-        if (isNaN(parsedPrice) || parsedPrice < 0) {
+        if (isNaN(parsedPrice) || parsedPrice < 0)
+        {
             alert("Будь ласка, введіть коректну ціну");
             return;
         }
 
-        try {
-            const db = await getDatabase();
-            // Якщо редагували в USD, конвертуємо в UAH для збереження в базі
+        try
+        {
             const finalPriceInUah = editDressSaleCurrency === "USD"
                 ? Math.round(parsedPrice * usdRate)
                 : parsedPrice;
 
-            await db.execute(
-                "UPDATE dresses SET sold_price = ? WHERE id = ?",
-                [finalPriceInUah, dressId]
-            );
+            await dressService.updateSoldDressPrice(dressId, finalPriceInUah);
 
             setEditingDressId(null);
             setExpandedDate(null);
@@ -671,26 +491,106 @@ function App() {
         }
     };
 
-    const handleCancelDressSale = async (dressId: number) => {
-        if (!window.confirm("Ви впевнені, що хочете скасувати продаж цієї сукні та повернути її на склад?")) {
-            return;
+    const toggleSoldStatus = async () =>
+    {
+        if (!foundDress || !selectedSize) return;
+
+        const isSelling = foundDress.is_sold === 0;
+        const newStatus = isSelling ? 1 : 0;
+        let finalSoldPrice: number | null = null;
+        let finalSaleDate: string | null = null;
+
+        if (isSelling)
+        {
+            const inputPrice = parseFloat(customSalePrice) || 0;
+
+            if (!inputPrice || inputPrice <= 0) {
+                setMessage({ text: "Будь ласка, вкажіть реальну ціну продажу сукні!", type: "error" });
+                return;
+            }
+
+            finalSoldPrice = saleCurrency === "USD"
+                ? (inputPrice * usdRate)
+                : inputPrice;
+            finalSaleDate = new Date().toISOString().split("T")[0];
         }
 
-        try {
-            const db = await getDatabase();
-            await db.execute(
-                "UPDATE dresses SET is_sold = 0, sold_price = NULL, sale_date = NULL WHERE id = ?",
-                [dressId]
-            );
-            await loadSalesDays(); // Оновлюємо історію продажів
-            setExpandedDate(null);
-            if (activeTab === "inventory") {
-                await loadInventoryGroups(); // Також оновлюємо склад, якщо потрібно
+        try
+        {
+            await dressService.updateDressSaleStatus(foundDress.id, newStatus, finalSoldPrice, finalSaleDate);
+
+            setCustomSalePrice("");
+            setMessage({
+                text: "",
+                type: ""
+            });
+
+            await loadSalesDays();
+            await loadInventoryGroups();
+
+            if (finalSaleDate && expandedDate === finalSaleDate)
+            {
+                const refreshedRes = await dressService.getSoldDressesByDate(finalSaleDate);
+                setSalesDays(prev => prev.map(day => day.sale_date === finalSaleDate ? {...day, dresses: refreshedRes } : day));
             }
-        } catch (err) {
-            console.error("Помилка скасування продажу:", err);
-            alert("Не вдалося повернути товар в продаж");
+
+            if (expandedInventorySeries === selectedSeries)
+            {
+                const refreshedInv = await dressService.getDressesBySeriesCode(selectedSeries);
+                setInventoryGroups(prev => prev.map(item => item.code === selectedSeries ? {...item, dresses: refreshedInv } : item));
+            }
+
+            const currentSeries = selectedSeries;
+            const currentColor = selectedColor;
+            const currentSize = selectedSize;
+
+            await loadSeriesList(searchStatus);
+
+            if (currentSeries)
+            {
+                const updatedColors = await seriesService.getColorsBySeries(currentSeries, searchStatus);
+                setAvailableColors(updatedColors);
+
+                if (currentColor && updatedColors.includes(currentColor))
+                {
+                    const updatedSizes = await seriesService.getSizesBySeriesAndColor(currentSeries, currentColor, searchStatus)
+                    setAvailableSizes(updatedSizes);
+
+                    if (updatedSizes.includes(currentSize))
+                    {
+                        await handleSizeSelect(currentSize);
+                    }
+                    else
+                    {
+                        setSelectedSize("");
+                        setFoundDress(null);
+                    }
+                }
+                else
+                {
+                    setSelectedColor("");
+                    setSelectedSize("");
+                    setAvailableSizes([]);
+                    setFoundDress(null);
+                }
+            }
         }
+        catch (err)
+        {
+            console.error(err);
+            setMessage({ text: `Помилка бази даних: ${String(err)}`, type: "error" });
+        }
+    };
+
+    const handleAddDressToList = (e: SyntheticEvent) =>
+    {
+        e.preventDefault();
+        if (!color.trim() || !size.trim()) return;
+        const formattedColor = color.trim().toLowerCase();
+        const formattedSize = size.trim().toUpperCase();
+        setItemsToCreate([...itemsToCreate, { color: formattedColor, size: formattedSize }]);
+        if (!isColorLocked) setColor("");
+        if (!isSizeLocked) setSize("");
     };
 
     const salesAnalytics = useMemo(() => {
@@ -768,13 +668,13 @@ function App() {
                 <div className="max-w-4xl mx-auto px-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
                     <div className="flex space-x-6">
                         <button
-                            onClick={() => { setActiveTab("inventory"); setMessage({text:"", type:""}); loadInventoryGroups(); setExpandedDate(null); }}
+                            onClick={() => { setActiveTab("inventory"); setMessage({text:"", type:""}); void loadInventoryGroups(); setExpandedDate(null); }}
                             className={`py-4 font-semibold text-sm transition-all border-b-2 ${activeTab === "inventory" ? "border-indigo-650 text-indigo-650 dark:border-indigo-400 dark:text-indigo-400" : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"}`}
                         >
                             📦 Склад
                         </button>
                         <button
-                            onClick={() => { setActiveTab("sales"); setMessage({text:"", type:""}); loadSalesDays(); setExpandedDate(null); }}
+                            onClick={() => { setActiveTab("sales"); setMessage({text:"", type:""}); void loadSalesDays(); setExpandedDate(null); }}
                             className={`py-4 font-semibold text-sm transition-all border-b-2 ${activeTab === "sales" ? "border-indigo-650 text-indigo-650 dark:border-indigo-400 dark:text-indigo-400" : "border-transparent text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"}`}
                         >
                             💵 Продажі
@@ -991,8 +891,8 @@ function App() {
                                         </div>
                                         {foundDress.total_count && foundDress.total_count > 1 && (
                                             <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-100 dark:bg-indigo-955 text-indigo-800 dark:text-indigo-300">
-                        📦 Доступно: {foundDress.total_count} шт.
-                    </span>
+                                                📦 Доступно: {foundDress.total_count} шт.
+                                            </span>
                                         )}
                                     </div>
                                 </div>
@@ -1033,8 +933,8 @@ function App() {
                                                         className="w-full pl-3 pr-12 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 dark:text-white font-medium shadow-sm font-mono"
                                                     />
                                                     <span className="absolute right-4 text-xs font-bold text-slate-400 dark:text-slate-500 font-mono pointer-events-none">
-                                {saleCurrency === "USD" ? "$" : "грн"}
-                            </span>
+                                                        {saleCurrency === "USD" ? "$" : "грн"}
+                                                    </span>
                                                 </div>
 
                                                 {/* Розумна підказка з фіксацією суми у гривнях */}
@@ -1042,12 +942,12 @@ function App() {
                                                     <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium px-1">
                                                         {saleCurrency === "USD" ? (
                                                             <span className="text-emerald-600 dark:text-emerald-450">
-                                        💾 В базу запишеться: <strong>{Math.round(parseFloat(customSalePrice) * usdRate).toLocaleString()} грн</strong> (по курсу {usdRate})
-                                    </span>
+                                                                💾 В базу запишеться: <strong>{Math.round(parseFloat(customSalePrice) * usdRate).toLocaleString()} грн</strong> (по курсу {usdRate})
+                                                            </span>
                                                         ) : (
                                                             <span>
-                                        ~ ${(parseFloat(customSalePrice) / (usdRate || 1)).toFixed(2)} USD • 💾 В базу запишеться: <strong>{parseFloat(customSalePrice).toLocaleString()} грн</strong>
-                                    </span>
+                                                                ~ ${(parseFloat(customSalePrice) / (usdRate || 1)).toFixed(2)} USD • 💾 В базу запишеться: <strong>{parseFloat(customSalePrice).toLocaleString()} грн</strong>
+                                                            </span>
                                                         )}
                                                     </p>
                                                 )}
@@ -1074,34 +974,29 @@ function App() {
                                                         <button
                                                             type="button"
                                                             disabled={isLimitReached}
-                                                            onClick={async () => {
-                                                                try {
-                                                                    const db = await getDatabase();
+                                                            onClick={async () =>
+                                                            {
+                                                                try
+                                                                {
                                                                     const idsInCart = bulkCart.map(i => i.id);
-
-                                                                    let query = `
-                                                                        SELECT d.id FROM dresses d
-                                                                                             JOIN series s ON d.series_id = s.id
-                                                                        WHERE s.code = ? AND d.color = ? AND d.size = ? AND d.is_sold = 0
-                                                                    `;
-                                                                    if (idsInCart.length > 0) {
-                                                                        query += ` AND d.id NOT IN (${idsInCart.join(",")})`;
-                                                                    }
-                                                                    query += ` LIMIT 1`;
-
-                                                                    const nextDressRes = await db.select<{ id: number }[]>(query, [
+                                                                    const nextDressId = await dressService.findNextAvailableDress(
                                                                         foundDress.code,
                                                                         foundDress.color,
-                                                                        foundDress.size
-                                                                    ]);
+                                                                        foundDress.size,
+                                                                        idsInCart
+                                                                    );
 
-                                                                    if (nextDressRes.length > 0) {
-                                                                        const nextDress = { ...foundDress, id: nextDressRes[0].id };
-                                                                        setBulkCart([...bulkCart, nextDress]);
-                                                                    } else {
+                                                                    if (nextDressId)
+                                                                    {
+                                                                        setBulkCart([...bulkCart, { ...foundDress, id: nextDressId}]);
+                                                                    }
+                                                                    else
+                                                                    {
                                                                         alert("Всі доступні сукні цього розміру вже додані до кошика!");
                                                                     }
-                                                                } catch (e) {
+                                                                }
+                                                                catch (e)
+                                                                {
                                                                     console.error("Помилка пошуку наступного ID сукні:", e);
                                                                 }
                                                             }}
@@ -1184,8 +1079,8 @@ function App() {
                                                         <div>
                                                             <span className="font-mono font-black text-base text-indigo-600 dark:text-indigo-400">Серія {seriesCode}</span>
                                                             <span className="text-xs text-slate-500 dark:text-slate-400 block">
-                                        Кількість: {dresses.length} шт. • Закупка всієї пачки: ${sampleItem.price}
-                                    </span>
+                                                                Кількість: {dresses.length} шт. • Закупка всієї пачки: ${sampleItem.price}
+                                                            </span>
                                                         </div>
 
                                                         <div className="flex flex-col items-end gap-1.5">
@@ -1232,11 +1127,11 @@ function App() {
                                                             {/* Маленька підказка конвертації під інпутом */}
                                                             {enteredPrice > 0 && (
                                                                 <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 font-bold block">
-                                            {selectedCurrency === "USD"
-                                                ? `(= ${formatCurrencyUah(displayInUah)} грн)`
-                                                : `(= $${displayInUsd.toFixed(1)})`
-                                            }
-                                        </span>
+                                                                    {selectedCurrency === "USD"
+                                                                        ? `(= ${formatCurrencyUah(displayInUah)} грн)`
+                                                                        : `(= $${displayInUsd.toFixed(1)})`
+                                                                    }
+                                                                </span>
                                                             )}
                                                         </div>
                                                     </div>
@@ -1265,7 +1160,7 @@ function App() {
 
                                     <div className="border-t border-slate-100 dark:border-slate-800 pt-4 flex flex-col sm:flex-row justify-between items-center gap-3">
                                         <div className="text-left font-sans">
-                                            <span className="text-xs text-slate-400 dark:text-slate-500 block">Загsetальна сума чека:</span>
+                                            <span className="text-xs text-slate-400 dark:text-slate-500 block">Загальна сума чека:</span>
                                             <strong className="text-xl text-slate-900 dark:text-white font-black">
                                                 {(() => {
                                                     let totalUah = 0;
@@ -1286,8 +1181,8 @@ function App() {
                                                         <>
                                                             {formatCurrencyUah(totalUah)} грн
                                                             <span className="text-sm font-mono font-bold text-emerald-600 dark:text-emerald-455 ml-2">
-                                        ({formatCurrencyUsd(totalUsd)})
-                                    </span>
+                                                                ({formatCurrencyUsd(totalUsd)})
+                                                            </span>
                                                         </>
                                                     );
                                                 })()}

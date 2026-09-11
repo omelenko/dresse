@@ -2,7 +2,8 @@ import Database from "@tauri-apps/plugin-sql";
 
 let dbInstance: Database | null = null;
 
-export async function getDatabase(): Promise<Database> {
+export async function getDatabase(): Promise<Database>
+{
     if (dbInstance) return dbInstance;
 
     // Завантажуємо локальну базу даних. Файл dresses.db створиться автоматично
@@ -45,4 +46,11 @@ export async function getDatabase(): Promise<Database> {
 
     console.log("База даних успішно ініціалізована!");
     return dbInstance;
+}
+
+export async function initDatabase(): Promise<void>
+{
+    const db = await getDatabase();
+    try { await db.execute("ALTER TABLE dresses ADD COLUMN sold_price REAL DEFAULT NULL"); } catch(e){}
+    try { await db.execute("ALTER TABLE dresses ADD COLUMN sale_date TEXT DEFAULT NULL"); } catch(e){}
 }
