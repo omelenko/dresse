@@ -5,6 +5,14 @@ import { initDatabase } from "./services/database.ts";
 import { dressService } from "./services/dressService.ts";
 import { seriesService } from "./services/seriesService.ts";
 import { useCurrencyRate } from "./hooks/useCurrencyRate.ts";
+import { LanguageProvider } from "./i18n/LanguageContext";
+
+const renderApp = () =>
+    render(
+        <LanguageProvider>
+            <App />
+        </LanguageProvider>
+    );
 
 vi.mock("./services/database.ts", () => ({
     initDatabase: vi.fn(),
@@ -89,7 +97,7 @@ describe("App", () =>
     {
         vi.mocked(initDatabase).mockRejectedValueOnce(new Error("Init failed"));
 
-        render(<App />);
+        renderApp();
 
         expect(screen.getByText("Завантаження бази даних...")).toBeInTheDocument();
 
@@ -103,7 +111,7 @@ describe("App", () =>
     {
         vi.mocked(dressService.getInventoryGroups).mockRejectedValueOnce(new Error("Sync failed"));
 
-        render(<App />);
+        renderApp();
 
         await waitFor(() =>
         {
@@ -114,7 +122,7 @@ describe("App", () =>
     it("initializes theme from localStorage and system preference", async () =>
     {
         localStorage.setItem("theme", "dark");
-        const { unmount } = render(<App />);
+        const { unmount } = renderApp();
         await screen.findByTestId("search-tab");
         expect(document.documentElement.classList.contains("dark")).toBe(true);
         unmount();
@@ -123,14 +131,14 @@ describe("App", () =>
         document.documentElement.classList.remove("dark");
         mockMatchMedia(true);
 
-        render(<App />);
+        renderApp();
         await screen.findByTestId("search-tab");
         expect(document.documentElement.classList.contains("dark")).toBe(true);
     });
 
     it("switches between all navigation tabs", async () =>
     {
-        render(<App />);
+        renderApp();
 
         expect(await screen.findByTestId("search-tab")).toBeInTheDocument();
 
@@ -149,7 +157,7 @@ describe("App", () =>
 
     it("handles settings popover: currency rate, edit mode, theme switching, and backdrop close", async () =>
     {
-        const { container } = render(<App />);
+        const { container } = renderApp();
         await screen.findByTestId("search-tab");
 
         fireEvent.click(screen.getByText("⚙️ Налаштування"));
@@ -173,6 +181,14 @@ describe("App", () =>
         expect(document.documentElement.classList.contains("dark")).toBe(false);
         expect(localStorage.getItem("theme")).toBe("light");
 
+        fireEvent.click(screen.getByText("🇬🇧 Eng"));
+        expect(localStorage.getItem("language")).toBe("en");
+        expect(screen.getByText("Control Panel")).toBeInTheDocument();
+
+        fireEvent.click(screen.getByText("🇺🇦 Укр"));
+        expect(localStorage.getItem("language")).toBe("uk");
+        expect(screen.getByText("Панель керування")).toBeInTheDocument();
+
         const backdrop = container.querySelector(".fixed.inset-0.z-30") as HTMLElement;
         fireEvent.click(backdrop);
         expect(screen.queryByText("Панель керування")).not.toBeInTheDocument();
@@ -188,7 +204,7 @@ describe("App", () =>
             refreshRate: vi.fn(),
         });
 
-        render(<App />);
+        renderApp();
         await screen.findByTestId("search-tab");
 
         fireEvent.click(screen.getByText("⚙️ Налаштування"));

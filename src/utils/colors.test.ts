@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { getColorStyle, SUPPORTED_COLORS } from "./colors";
+import { getColorStyle, getColorLabel, SUPPORTED_COLORS } from "./colors";
 
 describe("colors", () =>
 {
@@ -24,13 +24,22 @@ describe("colors", () =>
         });
     });
 
-    it("has valid styles for all SUPPORTED_COLORS", () =>
+    it("has valid styles and English labels for all SUPPORTED_COLORS", () =>
     {
         expect(SUPPORTED_COLORS.length).toBeGreaterThan(0);
         for (const color of SUPPORTED_COLORS)
         {
             const style = getColorStyle(color);
             expect(style.bg).not.toBe("#f1f5f9");
+            expect(getColorLabel(color, "en")).not.toBe(color);
         }
+    });
+
+    it("returns original or translated color label based on language", () =>
+    {
+        expect(getColorLabel("червоний")).toBe("червоний");
+        expect(getColorLabel("червоний", "uk")).toBe("червоний");
+        expect(getColorLabel("  Червоний  ", "en")).toBe("red");
+        expect(getColorLabel("кастомний", "en")).toBe("кастомний");
     });
 });

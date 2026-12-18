@@ -1,29 +1,28 @@
-// src/utils/formatters.ts
+import { Language } from "../i18n/translations";
 
-/**
- * Форматує дату у зручний формат: "5 вересня 2026 р."
- */
-export function formatDateUk(dateStr?: string | null): string {
+export function formatDateUk(dateStr?: string | null, lang: Language = "uk"): string
+{
     if (!dateStr) return "";
     const date = new Date(dateStr);
     if (isNaN(date.getTime())) return dateStr;
-    return date.toLocaleDateString("uk-UA", {
+
+    const locale = lang === "en" ? "en-US" : "uk-UA";
+    return date.toLocaleDateString(locale, {
         day: "numeric",
         month: "long",
-        year: "numeric"
+        year: "numeric",
     });
 }
 
-/**
- * Форматує суму в гривнях: 12500 -> "12 500 грн"
- */
-export function formatCurrencyUah(amount: number): string {
-    return `${Math.round(amount).toLocaleString("uk-UA")} грн`;
+export function formatCurrencyUah(amount: number, lang: Language = "uk"): string
+{
+    const locale = lang === "en" ? "en-US" : "uk-UA";
+    const suffix = lang === "en" ? "UAH" : "грн";
+    return `${Math.round(amount).toLocaleString(locale)} ${suffix}`;
 }
 
-/**
- * Форматує суму в доларах: 300.5 -> "$300.5"
- */
-export function formatCurrencyUsd(amount: number): string {
-    return `$${amount.toLocaleString(undefined, { maximumFractionDigits: 1 })}`;
+export function formatCurrencyUsd(amount: number, lang: Language = "uk"): string
+{
+    const locale = lang === "en" ? "en-US" : "uk-UA";
+    return `$${amount.toLocaleString(locale, { maximumFractionDigits: 1 })}`;
 }

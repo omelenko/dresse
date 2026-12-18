@@ -1,6 +1,7 @@
-// src/utils/colors.ts
+import { Language } from "../i18n/translations";
 
-export interface ColorStyle {
+export interface ColorStyle
+{
     bg: string;
     text: string;
 }
@@ -41,7 +42,26 @@ const COLOR_MAP: Record<string, ColorStyle> = {
     "зелений": { bg: "#16a34a", text: "#ffffff" }
 };
 
-export function getColorStyle(colorName: string): ColorStyle {
+const COLOR_LABELS_EN: Record<string, string> = {
+    "білий": "white",
+    "чорний": "black",
+    "червоний": "red",
+    "пудра": "powder",
+    "смарагдовий": "emerald",
+    "синій": "blue",
+    "бежевий": "beige",
+    "молочний": "milk",
+    "айворі": "ivory",
+    "капучино": "cappuccino",
+    "бордовий": "burgundy",
+    "лавандовий": "lavender",
+    "сірий": "gray",
+    "рожевий": "pink",
+    "зелений": "green"
+};
+
+export function getColorStyle(colorName: string): ColorStyle
+{
     const normalized = colorName.trim().toLowerCase();
     return (
         COLOR_MAP[normalized] || {
@@ -49,4 +69,14 @@ export function getColorStyle(colorName: string): ColorStyle {
             text: "#334155"
         }
     );
+}
+
+export function getColorLabel(colorName: string, lang: Language = "uk"): string
+{
+    const normalized = colorName.trim().toLowerCase();
+    if (lang === "en")
+    {
+        return COLOR_LABELS_EN[normalized] || colorName;
+    }
+    return colorName;
 }

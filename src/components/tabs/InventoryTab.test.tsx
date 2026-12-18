@@ -5,6 +5,7 @@ import { InventoryTab } from "./InventoryTab";
 import { InventoryGroup } from "../../types";
 import { dressService } from "../../services/dressService.ts";
 import { seriesService } from "../../services/seriesService.ts";
+import { LanguageProvider } from "../../i18n/LanguageContext";
 
 vi.mock("../../services/dressService.ts", () => ({
     dressService: {
@@ -22,6 +23,7 @@ vi.mock("../../services/seriesService.ts", () => ({
 
 vi.mock("../../utils/colors.ts", () => ({
     getColorStyle: vi.fn(() => ({ bg: "#ff0000", text: "#ffffff" })),
+    getColorLabel: vi.fn((c: string) => c),
 }));
 
 vi.mock("../../utils/formatters.ts", () => ({
@@ -59,12 +61,14 @@ function TestWrapper({
 {
     const [inventoryGroups, setInventoryGroups] = useState<InventoryGroup[]>(groups);
     return (
-        <InventoryTab
-            inventoryGroups={inventoryGroups}
-            setInventoryGroups={setInventoryGroups}
-            isEditMode={isEditMode}
-            onRefreshAll={onRefreshAll}
-        />
+        <LanguageProvider>
+            <InventoryTab
+                inventoryGroups={inventoryGroups}
+                setInventoryGroups={setInventoryGroups}
+                isEditMode={isEditMode}
+                onRefreshAll={onRefreshAll}
+            />
+        </LanguageProvider>
     );
 }
 

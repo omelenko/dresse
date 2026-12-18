@@ -4,6 +4,7 @@ import { SearchTab } from "./SearchTab";
 import { Dress } from "../../types";
 import { dressService } from "../../services/dressService.ts";
 import { seriesService } from "../../services/seriesService.ts";
+import {LanguageProvider} from "../../i18n/LanguageContext.tsx";
 
 vi.mock("../../services/dressService.ts", () => ({
     dressService: {
@@ -23,6 +24,7 @@ vi.mock("../../services/seriesService.ts", () => ({
 
 vi.mock("../../utils/colors.ts", () => ({
     getColorStyle: vi.fn(() => ({ bg: "#ff0000", text: "#ffffff" })),
+    getColorLabel: vi.fn((c: string) => c),
 }));
 
 vi.mock("../../utils/formatters.ts", () => ({
@@ -63,14 +65,16 @@ describe("SearchTab", () =>
     it("switches search status and renders empty placeholders for both statuses", () =>
     {
         const { rerender } = render(
-            <SearchTab
-                searchStatus={0}
-                setSearchStatus={mockSetSearchStatus}
-                availableSeries={["4321"]}
-                usdRate={40}
-                onRefreshAll={mockOnRefreshAll}
-                setMessage={mockSetMessage}
-            />
+            <LanguageProvider>
+                <SearchTab
+                    searchStatus={0}
+                    setSearchStatus={mockSetSearchStatus}
+                    availableSeries={["4321"]}
+                    usdRate={40}
+                    onRefreshAll={mockOnRefreshAll}
+                    setMessage={mockSetMessage}
+                />
+            </LanguageProvider>
         );
 
         expect(screen.getByText("📁 Оберіть серію суконь, які зараз є в наявності")).toBeInTheDocument();
@@ -79,14 +83,16 @@ describe("SearchTab", () =>
         expect(mockSetSearchStatus).toHaveBeenCalledWith(1);
 
         rerender(
-            <SearchTab
-                searchStatus={1}
-                setSearchStatus={mockSetSearchStatus}
-                availableSeries={["4321"]}
-                usdRate={40}
-                onRefreshAll={mockOnRefreshAll}
-                setMessage={mockSetMessage}
-            />
+            <LanguageProvider>
+                <SearchTab
+                    searchStatus={1}
+                    setSearchStatus={mockSetSearchStatus}
+                    availableSeries={["4321"]}
+                    usdRate={40}
+                    onRefreshAll={mockOnRefreshAll}
+                    setMessage={mockSetMessage}
+                />
+            </LanguageProvider>
         );
 
         expect(screen.getByText("📁 Оберіть серію, в якій є продані позиції")).toBeInTheDocument();
@@ -106,14 +112,16 @@ describe("SearchTab", () =>
             .mockRejectedValueOnce(new Error("Sizes error"));
 
         render(
-            <SearchTab
-                searchStatus={0}
-                setSearchStatus={mockSetSearchStatus}
-                availableSeries={["4321", "4399"]}
-                usdRate={40}
-                onRefreshAll={mockOnRefreshAll}
-                setMessage={mockSetMessage}
-            />
+            <LanguageProvider>
+                <SearchTab
+                    searchStatus={0}
+                    setSearchStatus={mockSetSearchStatus}
+                    availableSeries={["4321", "4399"]}
+                    usdRate={40}
+                    onRefreshAll={mockOnRefreshAll}
+                    setMessage={mockSetMessage}
+                />
+            </LanguageProvider>
         );
 
         const seriesInput = screen.getByPlaceholderText("Наприклад: 4321");
@@ -180,14 +188,16 @@ describe("SearchTab", () =>
             .mockRejectedValueOnce(new Error("DB update error"));
 
         render(
-            <SearchTab
-                searchStatus={0}
-                setSearchStatus={mockSetSearchStatus}
-                availableSeries={["4321"]}
-                usdRate={40}
-                onRefreshAll={mockOnRefreshAll}
-                setMessage={mockSetMessage}
-            />
+            <LanguageProvider>
+                <SearchTab
+                    searchStatus={0}
+                    setSearchStatus={mockSetSearchStatus}
+                    availableSeries={["4321"]}
+                    usdRate={40}
+                    onRefreshAll={mockOnRefreshAll}
+                    setMessage={mockSetMessage}
+                />
+            </LanguageProvider>
         );
 
         fireEvent.change(screen.getByPlaceholderText("Наприклад: 4321"), { target: { value: "4321" } });
@@ -284,14 +294,16 @@ describe("SearchTab", () =>
         vi.mocked(dressService.updateDressSaleStatus).mockResolvedValueOnce(undefined);
 
         render(
-            <SearchTab
-                searchStatus={1}
-                setSearchStatus={mockSetSearchStatus}
-                availableSeries={["4321"]}
-                usdRate={0}
-                onRefreshAll={mockOnRefreshAll}
-                setMessage={mockSetMessage}
-            />
+            <LanguageProvider>
+                <SearchTab
+                    searchStatus={1}
+                    setSearchStatus={mockSetSearchStatus}
+                    availableSeries={["4321"]}
+                    usdRate={0}
+                    onRefreshAll={mockOnRefreshAll}
+                    setMessage={mockSetMessage}
+                />
+            </LanguageProvider>
         );
 
         fireEvent.change(screen.getByPlaceholderText("Наприклад: 4321"), { target: { value: "4321" } });
@@ -328,14 +340,16 @@ describe("SearchTab", () =>
             .mockResolvedValueOnce(undefined);
 
         render(
-            <SearchTab
-                searchStatus={0}
-                setSearchStatus={mockSetSearchStatus}
-                availableSeries={["4321"]}
-                usdRate={40}
-                onRefreshAll={mockOnRefreshAll}
-                setMessage={mockSetMessage}
-            />
+            <LanguageProvider>
+                <SearchTab
+                    searchStatus={0}
+                    setSearchStatus={mockSetSearchStatus}
+                    availableSeries={["4321"]}
+                    usdRate={40}
+                    onRefreshAll={mockOnRefreshAll}
+                    setMessage={mockSetMessage}
+                />
+            </LanguageProvider>
         );
 
         fireEvent.change(screen.getByPlaceholderText("Наприклад: 4321"), { target: { value: "4321" } });
@@ -425,14 +439,16 @@ describe("SearchTab", () =>
         vi.mocked(dressService.findNextAvailableDress).mockResolvedValueOnce(201);
 
         render(
-            <SearchTab
-                searchStatus={0}
-                setSearchStatus={mockSetSearchStatus}
-                availableSeries={["4321"]}
-                usdRate={0}
-                onRefreshAll={mockOnRefreshAll}
-                setMessage={mockSetMessage}
-            />
+            <LanguageProvider>
+                <SearchTab
+                    searchStatus={0}
+                    setSearchStatus={mockSetSearchStatus}
+                    availableSeries={["4321"]}
+                    usdRate={0}
+                    onRefreshAll={mockOnRefreshAll}
+                    setMessage={mockSetMessage}
+                />
+            </LanguageProvider>
         );
 
         fireEvent.change(screen.getByPlaceholderText("Наприклад: 4321"), { target: { value: "4321" } });
@@ -464,14 +480,16 @@ describe("SearchTab", () =>
         });
 
         render(
-            <SearchTab
-                searchStatus={1}
-                setSearchStatus={mockSetSearchStatus}
-                availableSeries={["4321"]}
-                usdRate={40}
-                onRefreshAll={mockOnRefreshAll}
-                setMessage={mockSetMessage}
-            />
+            <LanguageProvider>
+                <SearchTab
+                    searchStatus={1}
+                    setSearchStatus={mockSetSearchStatus}
+                    availableSeries={["4321"]}
+                    usdRate={40}
+                    onRefreshAll={mockOnRefreshAll}
+                    setMessage={mockSetMessage}
+                />
+            </LanguageProvider>
         );
 
         fireEvent.change(screen.getByPlaceholderText("Наприклад: 4321"), { target: { value: "4321" } });

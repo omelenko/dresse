@@ -1,9 +1,11 @@
-import {useState} from "react";
-import {Currency, Dress} from "../../types";
-import { getColorStyle } from "../../utils/colors.ts";
-import { formatCurrencyUah, formatCurrencyUsd, formatDateUk} from "../../utils/formatters.ts";
-import {dressService} from "../../services/dressService.ts";
-import {seriesService} from "../../services/seriesService.ts";
+import { useState } from "react";
+import { Currency, Dress } from "../../types";
+import { getColorLabel, getColorStyle } from "../../utils/colors.ts";
+import { formatCurrencyUah, formatCurrencyUsd, formatDateUk } from "../../utils/formatters.ts";
+import { dressService } from "../../services/dressService.ts";
+import { seriesService } from "../../services/seriesService.ts";
+import { useLanguage } from "../../i18n/LanguageContext";
+import { interpolate } from "../../i18n/translations";
 
 interface SearchTabProps
 {
@@ -16,14 +18,16 @@ interface SearchTabProps
 }
 
 export function SearchTab({
-    searchStatus,
-    setSearchStatus,
-    availableSeries,
-    usdRate,
-    onRefreshAll,
-    setMessage,
-} : SearchTabProps)
+                              searchStatus,
+                              setSearchStatus,
+                              availableSeries,
+                              usdRate,
+                              onRefreshAll,
+                              setMessage,
+                          } : SearchTabProps)
 {
+    const { language, t } = useLanguage();
+
     const [selectedSeries, setSelectedSeries] = useState("");
     const [selectedColor, setSelectedColor] = useState("");
     const [selectedSize, setSelectedSize] = useState("");
@@ -85,7 +89,6 @@ export function SearchTab({
     const handleSizeSelect = async (sizeName: string) =>
     {
         setSelectedSize(sizeName);
-        // недосяжна для v8 логіка
         /* v8 ignore next -- @preserve */
         if (!selectedSeries || !selectedColor) return;
         try
@@ -105,7 +108,6 @@ export function SearchTab({
 
     const toggleSoldStatus = async () =>
     {
-        // недосяжна для v8 логіка
         /* v8 ignore next -- @preserve */
         if (!foundDress || !selectedSize) return;
 
@@ -118,8 +120,9 @@ export function SearchTab({
         {
             const inputPrice = parseFloat(customSalePrice) || 0;
 
-            if (!inputPrice || inputPrice <= 0) {
-                setMessage({ text: "Будь ласка, вкажіть реальну ціну продажу сукні!", type: "error" });
+            if (!inputPrice || inputPrice <= 0)
+            {
+                setMessage({ text: t.search.errorInvalidRetailPrice, type: "error" });
                 return;
             }
 
@@ -144,7 +147,6 @@ export function SearchTab({
             const currentColor = selectedColor;
             const currentSize = selectedSize;
 
-            // недосяжна для v8 логіка
             /* v8 ignore next -- @preserve */
             if (currentSeries)
             {
@@ -153,7 +155,7 @@ export function SearchTab({
 
                 if (currentColor && updatedColors.includes(currentColor))
                 {
-                    const updatedSizes = await seriesService.getSizesBySeriesAndColor(currentSeries, currentColor, searchStatus)
+                    const updatedSizes = await seriesService.getSizesBySeriesAndColor(currentSeries, currentColor, searchStatus);
                     setAvailableSizes(updatedSizes);
 
                     if (updatedSizes.includes(currentSize))
@@ -178,12 +180,13 @@ export function SearchTab({
         catch (err)
         {
             console.error(err);
-            setMessage({ text: `Помилка бази даних: ${String(err)}`, type: "error" });
+            setMessage({
+                text: interpolate(t.search.errorDbPrefix, { error: String(err) }),
+                type: "error"
+            });
         }
     };
 
-
-    // недосяжна для v8 логіка
     /* v8 ignore next -- @preserve */
     const handleExecuteBulkSale = async () =>
     {
@@ -192,7 +195,6 @@ export function SearchTab({
         const seriesGroups: Record<string, number> = {};
         const uniqueCodesInCart = Array.from(new Set(bulkCart.map(item => item.code)));
 
-        // Зчитуємо ціни прямо зі стейту bulkCartPrices
         uniqueCodesInCart.forEach((code) =>
         {
             const enteredPrice = parseFloat(bulkCartPrices[code]) || 0;
@@ -203,16 +205,15 @@ export function SearchTab({
                 : enteredPrice;
         });
 
-        // Перевірка
         const hasInvalidPrice = uniqueCodesInCart.some(code => !seriesGroups[code] || seriesGroups[code] <= 0);
 
         if (hasInvalidPrice)
         {
-            alert("Будь ласка, вкажіть коректну ціну продажу для кожної серії у списку!");
+            alert(t.search.alertInvalidBulkPrice);
             return;
         }
 
-        if (!window.confirm(`Продати оптом всі вибрані сукні (${bulkCart.length} шт.)?`)) return;
+        if (!window.confirm(interpolate(t.search.confirmBulkSale, { count: bulkCart.length }))) return;
 
         try
         {
@@ -224,7 +225,6 @@ export function SearchTab({
 
             await dressService.executeBulkSale(salePayload, todayDate);
 
-            // Очищаємо все, включаючи ціни
             setBulkCart([]);
             setBulkCartCurrencies({});
             setBulkCartPrices({});
@@ -232,10 +232,12 @@ export function SearchTab({
             setSelectedSize("");
             await onRefreshAll();
 
-            alert("Оптовий чек успішно проведено!");
-        } catch (err) {
+            alert(t.search.alertBulkSuccess);
+        }
+        catch (err)
+        {
             console.error("Помилка проведення оптового чека:", err);
-            alert("Не вдалося провести оптовий продаж")
+            alert(t.search.alertBulkError);
         }
     };
 
@@ -243,37 +245,39 @@ export function SearchTab({
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 shadow-sm space-y-6 transition-colors">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
                 <div>
-                    <h1 className="text-2xl font-bold text-slate-900 dark:text-white">Пошук суконь</h1>
-                    <p className="text-sm text-slate-500 dark:text-slate-400">Виберіть категорію пошуку та вкажіть параметри</p>
+                    <h1 className="text-2xl font-bold text-slate-900 dark:text-white">{t.search.title}</h1>
+                    <p className="text-sm text-slate-500 dark:text-slate-400">{t.search.subtitle}</p>
                 </div>
                 <div className="flex bg-slate-100 dark:bg-slate-950 p-1 rounded-xl border border-slate-200 dark:border-slate-800 self-start sm:self-center">
                     <button onClick={() => setSearchStatus(0)} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${searchStatus === 0 ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-sm" : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"}`}>
-                        🟢 В наявності
+                        {t.search.statusInStock}
                     </button>
                     <button onClick={() => setSearchStatus(1)} className={`px-4 py-2 rounded-lg text-xs font-bold transition-all ${searchStatus === 1 ? "bg-white dark:bg-slate-800 text-rose-600 dark:text-rose-400 shadow-sm" : "text-slate-500 dark:text-slate-400 hover:text-slate-800 dark:hover:text-slate-200"}`}>
-                        🔴 Продані
+                        {t.search.statusSold}
                     </button>
                 </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50/80 dark:bg-slate-900/40 p-4 rounded-xl border border-slate-100 dark:border-slate-800">
                 <div className="relative md:col-span-2">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5">📁 Пошук серії</label>
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-1.5">{t.search.seriesSearchLabel}</label>
                     <input
-                        type="text" maxLength={4} value={selectedSeries}
+                        type="text"
+                        maxLength={4}
+                        value={selectedSeries}
                         onChange={(e) => handleSeriesSelect(e.target.value.replace(/\D/g, ""))}
-                        placeholder="Наприклад: 4321"
+                        placeholder={t.search.seriesPlaceholder}
                         className="w-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 text-base focus:outline-none focus:border-indigo-500 text-black dark:text-white font-mono shadow-sm"
                     />
                     {selectedSeries.length > 0 && !availableSeries.includes(selectedSeries) && (
                         <div className="absolute left-0 right-0 mt-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl shadow-lg max-h-48 overflow-y-auto z-20 divide-y divide-slate-50 dark:divide-slate-800">
                             {availableSeries.filter(code => code.includes(selectedSeries)).length === 0 ? (
-                                <p className="text-xs text-slate-400 dark:text-slate-500 p-3 italic">Серію не знайдено...</p>
+                                <p className="text-xs text-slate-400 dark:text-slate-500 p-3 italic">{t.search.seriesNotFound}</p>
                             ) : (
                                 availableSeries.filter(code => code.includes(selectedSeries)).map((code) => (
                                     <button key={code} type="button" onClick={() => handleSeriesSelect(code)} className="w-full text-left px-4 py-2.5 text-sm font-mono hover:bg-indigo-50 dark:hover:bg-indigo-950/40 hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors flex justify-between items-center">
-                                        <span>📦 Серія <strong className="text-slate-950 dark:text-white font-bold">{code}</strong></span>
-                                        <span className="text-xs text-slate-400 dark:text-slate-500">Обрати →</span>
+                                        <span>📦 {t.common.series} <strong className="text-slate-950 dark:text-white font-bold">{code}</strong></span>
+                                        <span className="text-xs text-slate-400 dark:text-slate-500">{t.search.chooseArrow}</span>
                                     </button>
                                 ))
                             )}
@@ -282,14 +286,27 @@ export function SearchTab({
                 </div>
 
                 <div className="md:col-span-2 bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 mt-2">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-3">🎨 Оберіть колір</label>
-                    {!selectedSeries ? ( <p className="text-xs text-slate-400 dark:text-slate-500 italic">Спочатку оберіть серію...</p> ) : availableColors.length === 0 ? ( <p className="text-xs text-rose-500 dark:text-rose-450 font-medium">Немає доступних кольорів</p> ) : (
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-3">{t.search.colorLabel}</label>
+                    {!selectedSeries ? (
+                        <p className="text-xs text-slate-400 dark:text-slate-500 italic">{t.search.selectSeriesFirst}</p>
+                    ) : availableColors.length === 0 ? (
+                        <p className="text-xs text-rose-500 dark:text-rose-450 font-medium">{t.search.noColors}</p>
+                    ) : (
                         <div className="flex flex-wrap gap-3">
-                            {availableColors.map((c) => {
+                            {availableColors.map((c) =>
+                            {
                                 const style = getColorStyle(c);
+                                const label = getColorLabel(c, language);
                                 return (
-                                    <button key={c} onClick={() => handleColorSelect(c)} className={`group relative flex items-center justify-center min-w-17.5 h-11.25 rounded-full transition-all border shadow-sm px-2 ${selectedColor === c ? "border-indigo-600 ring-4 ring-indigo-600/20 scale-105 font-bold" : "border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-550"}`} style={{ background: style.bg, color: style.text }}>
-                                        <span className="text-[10px] text-center font-bold tracking-tight uppercase max-w-full truncate drop-shadow-[0_0.5px_1px_rgba(0,0,0,0.15)]">{c.charAt(0).toUpperCase() + c.slice(1)}</span>
+                                    <button
+                                        key={c}
+                                        onClick={() => handleColorSelect(c)}
+                                        className={`group relative flex items-center justify-center min-w-17.5 h-11.25 rounded-full transition-all border shadow-sm px-2 ${selectedColor === c ? "border-indigo-600 ring-4 ring-indigo-600/20 scale-105 font-bold" : "border-slate-200 dark:border-slate-700 hover:border-slate-400 dark:hover:border-slate-550"}`}
+                                        style={{ background: style.bg, color: style.text }}
+                                    >
+                                        <span className="text-[10px] text-center font-bold tracking-tight uppercase max-w-full truncate drop-shadow-[0_0.5px_1px_rgba(0,0,0,0.15)]">
+                                            {label.charAt(0).toUpperCase() + label.slice(1)}
+                                        </span>
                                     </button>
                                 );
                             })}
@@ -298,11 +315,19 @@ export function SearchTab({
                 </div>
 
                 <div className="bg-white dark:bg-slate-900 p-4 rounded-xl border border-slate-200 dark:border-slate-800 md:col-span-2">
-                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-3">📐 Оберіть розмір</label>
-                    {!selectedColor ? ( <p className="text-xs text-slate-400 dark:text-slate-500 italic py-2">Спочатку оберіть колір...</p> ) : availableSizes.length === 0 ? ( <p className="text-xs text-rose-500 dark:text-rose-450 font-medium py-2">Немає доступних розмірів</p> ) : (
+                    <label className="block text-xs font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 mb-3">{t.search.sizeLabel}</label>
+                    {!selectedColor ? (
+                        <p className="text-xs text-slate-400 dark:text-slate-500 italic py-2">{t.search.selectColorFirst}</p>
+                    ) : availableSizes.length === 0 ? (
+                        <p className="text-xs text-rose-500 dark:text-rose-450 font-medium py-2">{t.search.noSizes}</p>
+                    ) : (
                         <div className="flex flex-wrap gap-2">
                             {availableSizes.map((s) => (
-                                <button key={s} onClick={() => handleSizeSelect(s)} className={`min-w-12.5 h-10 px-3 rounded-lg text-sm font-bold tracking-wide transition-all border flex items-center justify-center ${selectedSize === s ? "bg-indigo-600 border-indigo-600 text-white dark:bg-indigo-550 dark:border-indigo-550 shadow-md shadow-indigo-600/10 scale-105" : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-550"}`}>
+                                <button
+                                    key={s}
+                                    onClick={() => handleSizeSelect(s)}
+                                    className={`min-w-12.5 h-10 px-3 rounded-lg text-sm font-bold tracking-wide transition-all border flex items-center justify-center ${selectedSize === s ? "bg-indigo-600 border-indigo-600 text-white dark:bg-indigo-550 dark:border-indigo-550 shadow-md shadow-indigo-600/10 scale-105" : "bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:border-slate-400 dark:hover:border-slate-550"}`}
+                                >
                                     {s}
                                 </button>
                             ))}
@@ -311,30 +336,31 @@ export function SearchTab({
                 </div>
             </div>
 
-            {/* ВІДОБРАЖЕННЯ КАРТКИ СУКНІ */}
             {foundDress ? (
                 <div className="border border-slate-200 dark:border-slate-800 rounded-2xl p-6 bg-white dark:bg-slate-900 shadow-sm grid grid-cols-1 md:grid-cols-2 gap-6 mt-6 transition-colors">
                     <div className="space-y-3">
                         <div className="flex items-center space-x-2">
-                            <span className="bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-450 font-mono text-xs font-bold px-2 py-1 rounded">Серія {foundDress.code}</span>
+                            <span className="bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-450 font-mono text-xs font-bold px-2 py-1 rounded">
+                                {t.common.series} {foundDress.code}
+                            </span>
                             <span className="text-slate-400 dark:text-slate-500 text-xs">•</span>
                             <span className="text-slate-600 dark:text-slate-350 font-medium text-sm">{foundDress.title}</span>
                         </div>
                         <h3 className="text-xl font-bold text-slate-900 dark:text-white">
-                            Колір: <span className="font-normal text-slate-600 dark:text-slate-400 capitalize">{foundDress.color}</span> | Розмір: <span className="text-indigo-600 dark:text-indigo-400">{foundDress.size}</span>
+                            {t.search.dressColor} <span className="font-normal text-slate-600 dark:text-slate-400 capitalize">{getColorLabel(foundDress.color, language)}</span> | {t.search.dressSize} <span className="text-indigo-600 dark:text-indigo-400">{foundDress.size}</span>
                         </h3>
 
                         <div className="flex items-center gap-4 bg-slate-50 dark:bg-slate-950 p-3 rounded-xl border border-slate-100 dark:border-slate-800 w-full justify-between">
                             <div>
-                                <p className="text-xs text-slate-400 dark:text-slate-500 font-bold uppercase">Поточний статус</p>
+                                <p className="text-xs text-slate-400 dark:text-slate-500 font-bold uppercase">{t.search.currentStatus}</p>
                                 <p className={`text-sm font-bold ${foundDress.is_sold === 1 ? "text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}`}>
-                                    {foundDress.is_sold === 1 ? "🔴 ПРОДАНО" : "🟢 В НАЯВНОСТІ"}
+                                    {foundDress.is_sold === 1 ? t.search.statusBadgeSold : t.search.statusBadgeInStock}
                                 </p>
                             </div>
                             {foundDress.total_count && foundDress.total_count > 1 && (
                                 <span className="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-bold bg-indigo-100 dark:bg-indigo-955 text-indigo-800 dark:text-indigo-300">
-                                                📦 Доступно: {foundDress.total_count} шт.
-                                            </span>
+                                    {interpolate(t.search.availableCount, { count: foundDress.total_count })}
+                                </span>
                             )}
                         </div>
                     </div>
@@ -342,12 +368,10 @@ export function SearchTab({
                     <div className="bg-slate-50/50 dark:bg-slate-950/40 p-5 rounded-xl border border-slate-100 dark:border-slate-800 flex flex-col justify-center">
                         {foundDress.is_sold === 0 ? (
                             <div className="space-y-4">
-                                {/* --- РОЗДРІБНИЙ ПРОДАЖ (1 ШТУКА) --- */}
                                 <div className="space-y-2">
                                     <div className="flex items-center justify-between">
-                                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400">💰 Роздрібна ціна продажу</label>
+                                        <label className="block text-xs font-semibold text-slate-600 dark:text-slate-400">{t.search.retailPriceLabel}</label>
 
-                                        {/* Перемикач валюти продажу */}
                                         <div className="flex bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
                                             <button
                                                 type="button"
@@ -361,7 +385,7 @@ export function SearchTab({
                                                 onClick={() => setSaleCurrency("UAH")}
                                                 className={`px-2 py-0.5 rounded-md text-[10px] font-bold transition-all ${saleCurrency === "UAH" ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs" : "text-slate-400 hover:text-slate-600 dark:hover:text-slate-350"}`}
                                             >
-                                                UAH (грн)
+                                                UAH ({t.common.uah})
                                             </button>
                                         </div>
                                     </div>
@@ -371,38 +395,37 @@ export function SearchTab({
                                             type="number"
                                             value={customSalePrice}
                                             onChange={(e) => setCustomSalePrice(e.target.value)}
-                                            placeholder="Введіть суму"
+                                            placeholder={t.search.enterAmountPlaceholder}
                                             className="w-full pl-3 pr-12 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-sm focus:outline-none focus:border-indigo-500 dark:text-white font-medium shadow-sm font-mono"
                                         />
                                         <span className="absolute right-4 text-xs font-bold text-slate-400 dark:text-slate-500 font-mono pointer-events-none">
-                                                        {saleCurrency === "USD" ? "$" : "грн"}
-                                                    </span>
+                                            {saleCurrency === "USD" ? "$" : t.common.uah}
+                                        </span>
                                     </div>
 
-                                    {/* Розумна підказка з фіксацією суми у гривнях */}
                                     {customSalePrice && parseFloat(customSalePrice) > 0 && (
                                         <p className="text-[11px] text-slate-400 dark:text-slate-500 font-medium px-1">
                                             {saleCurrency === "USD" ? (
                                                 <span className="text-emerald-600 dark:text-emerald-450">
-                                                                💾 В базу запишеться: <strong>{Math.round(parseFloat(customSalePrice) * usdRate).toLocaleString()} грн</strong> (по курсу {usdRate})
-                                                            </span>
+                                                    {t.search.willSaveUah} <strong>{Math.round(parseFloat(customSalePrice) * usdRate).toLocaleString()} {t.common.uah}</strong> {interpolate(t.search.atRate, { rate: usdRate })}
+                                                </span>
                                             ) : (
                                                 <span>
-                                                                ~ ${(parseFloat(customSalePrice) / (usdRate || 1)).toFixed(2)} USD • 💾 В базу запишеться: <strong>{parseFloat(customSalePrice).toLocaleString()} грн</strong>
-                                                            </span>
+                                                    ~ ${(parseFloat(customSalePrice) / (usdRate || 1)).toFixed(2)} USD • {t.search.willSaveUah} <strong>{parseFloat(customSalePrice).toLocaleString()} {t.common.uah}</strong>
+                                                </span>
                                             )}
                                         </p>
                                     )}
                                 </div>
 
                                 <button type="button" onClick={toggleSoldStatus} className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold py-2.5 px-4 rounded-xl text-sm transition-all shadow-md shadow-emerald-600/10">
-                                    🤝 Продати в роздріб (1 шт.)
+                                    {t.search.sellRetailBtn}
                                 </button>
 
-                                {/* --- ОПТОВИЙ РЕЖИМ (ДОДАННЯ ДО СПИСКУ) --- */}
                                 <div className="border-t border-dashed border-slate-200 dark:border-slate-800 pt-3 text-center">
-                                    <span className="text-xs text-slate-400 dark:text-slate-500 font-medium block mb-2">— АБО —</span>
-                                    {(() => {
+                                    <span className="text-xs text-slate-400 dark:text-slate-500 font-medium block mb-2">{t.search.orDivider}</span>
+                                    {(() =>
+                                    {
                                         const countInCart = bulkCart.filter(
                                             item => item.code === foundDress.code &&
                                                 item.color === foundDress.color &&
@@ -430,11 +453,11 @@ export function SearchTab({
 
                                                         if (nextDressId)
                                                         {
-                                                            setBulkCart([...bulkCart, { ...foundDress, id: nextDressId}]);
+                                                            setBulkCart([...bulkCart, { ...foundDress, id: nextDressId }]);
                                                         }
                                                         else
                                                         {
-                                                            alert("Всі доступні сукні цього розміру вже додані до кошика!");
+                                                            alert(t.search.alertAllInCart);
                                                         }
                                                     }
                                                     catch (e)
@@ -449,10 +472,10 @@ export function SearchTab({
                                                 }`}
                                             >
                                                 {isLimitReached
-                                                    ? `✓ Всі доступні додано (${countInCart} шт.)`
+                                                    ? interpolate(t.search.allAddedToBulk, { count: countInCart })
                                                     : countInCart > 0
-                                                        ? `🛒 Додати ще одну (у списку: ${countInCart})`
-                                                        : "🛒 Додати до оптового списку"
+                                                        ? interpolate(t.search.addAnotherToBulk, { count: countInCart })
+                                                        : t.search.addToBulk
                                                 }
                                             </button>
                                         );
@@ -462,11 +485,15 @@ export function SearchTab({
                         ) : (
                             <div className="space-y-3">
                                 <div className="text-xs text-slate-500 dark:text-slate-400 bg-white dark:bg-slate-900 p-3 rounded-xl border border-slate-200 dark:border-slate-800 font-mono space-y-1 shadow-sm">
-                                    <div>🇺🇦 Продано за: <strong className="text-emerald-600 dark:text-emerald-450 font-sans text-sm">{(foundDress.sold_price || 0).toLocaleString()} грн</strong></div>
-                                    {foundDress.sale_date && ( <div className="text-slate-400 dark:text-slate-500 text-[11px]">📅 Дата продажу: <span className="font-sans text-slate-600 dark:text-slate-300 font-medium">{formatDateUk(foundDress.sale_date)}</span></div> )}
+                                    <div>{t.search.soldFor} <strong className="text-emerald-600 dark:text-emerald-450 font-sans text-sm">{(foundDress.sold_price || 0).toLocaleString()} {t.common.uah}</strong></div>
+                                    {foundDress.sale_date && (
+                                        <div className="text-slate-400 dark:text-slate-500 text-[11px]">
+                                            {t.search.saleDate} <span className="font-sans text-slate-600 dark:text-slate-300 font-medium">{formatDateUk(foundDress.sale_date, language)}</span>
+                                        </div>
+                                    )}
                                 </div>
                                 <button type="button" onClick={toggleSoldStatus} className="w-full bg-white dark:bg-slate-900 text-rose-600 dark:text-rose-450 border border-rose-200 dark:border-rose-900 hover:bg-rose-50 dark:hover:bg-rose-955/30 font-semibold py-2.5 px-4 rounded-xl text-sm transition-all shadow-sm">
-                                    ↩️ Повернути в продаж
+                                    {t.search.returnToStockBtn}
                                 </button>
                             </div>
                         )}
@@ -475,14 +502,18 @@ export function SearchTab({
             ) : (
                 !selectedSeries && (
                     <div className="text-center py-12 border border-dashed border-slate-200 dark:border-slate-800 rounded-2xl bg-slate-50/30 dark:bg-slate-950/10">
-                        <p className="text-slate-400 dark:text-slate-500 text-sm">{searchStatus === 0 ? "📁 Оберіть серію суконь, які зараз є в наявності" : "📁 Оберіть серію, в якій є продані позиції"}</p>
+                        <p className="text-slate-400 dark:text-slate-500 text-sm">
+                            {searchStatus === 0 ? t.search.emptyHintInStock : t.search.emptyHintSold}
+                        </p>
                     </div>
                 )
             )}
-            {/* --- ДИНАМІЧНИЙ ОПТОВИЙ ЧЕК З ГРУПУВАННЯМ ЗА СЕРІЯМИ (З ВИВОДОМ USD) --- */}
-            {bulkCart.length > 0 && (() => {
+
+            {bulkCart.length > 0 && (() =>
+            {
                 const groupedBySeries: Record<string, typeof bulkCart> = {};
-                bulkCart.forEach(item => {
+                bulkCart.forEach(item =>
+                {
                     if (!groupedBySeries[item.code]) groupedBySeries[item.code] = [];
                     groupedBySeries[item.code].push(item);
                 });
@@ -491,27 +522,30 @@ export function SearchTab({
                     <div className="bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 rounded-2xl p-6 mt-8 shadow-sm space-y-4 border border-slate-200 dark:border-slate-800 transition-colors">
                         <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
                             <div>
-                                <h3 className="text-lg font-bold text-indigo-600 dark:text-indigo-400">📦 Формування оптового чека</h3>
-                                <p className="text-xs text-slate-500 dark:text-slate-400">Вкажіть оптову ціну за 1 шт. для кожної серії окремо</p>
+                                <h3 className="text-lg font-bold text-indigo-600 dark:text-indigo-400">{t.search.bulkTitle}</h3>
+                                <p className="text-xs text-slate-500 dark:text-slate-400">{t.search.bulkSubtitle}</p>
                             </div>
                             <button
                                 type="button"
-                                onClick={() => { setBulkCart([]); setBulkCartCurrencies({}); }}
+                                onClick={() =>
+                                {
+                                    setBulkCart([]);
+                                    setBulkCartCurrencies({});
+                                }}
                                 className="text-xs bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 px-3 py-1.5 rounded-xl font-medium transition-colors"
                             >
-                                Очистити список
+                                {t.search.clearListBtn}
                             </button>
                         </div>
 
                         <div className="space-y-4 max-h-96 overflow-y-auto pr-1">
-                            {Object.entries(groupedBySeries).map(([seriesCode, dresses]) => {
+                            {Object.entries(groupedBySeries).map(([seriesCode, dresses]) =>
+                            {
                                 const sampleItem = dresses[0];
                                 const selectedCurrency = bulkCartCurrencies[seriesCode] || "UAH";
 
-                                // Отримуємо значення інпуту для цієї серії
-                                const enteredPrice = parseFloat(bulkCartPrices[seriesCode] || "") || 0
+                                const enteredPrice = parseFloat(bulkCartPrices[seriesCode] || "") || 0;
 
-                                // Розраховуємо еквіваленти для відображення підказок під інпутом
                                 const displayInUah = selectedCurrency === "USD" ? (enteredPrice * usdRate) : enteredPrice;
                                 const displayInUsd = selectedCurrency === "UAH" ? (usdRate > 0 ? enteredPrice / usdRate : 0) : enteredPrice;
 
@@ -519,32 +553,25 @@ export function SearchTab({
                                     <div key={seriesCode} className="bg-slate-50/50 dark:bg-slate-950/40 p-4 rounded-xl border border-slate-100 dark:border-slate-800 space-y-3">
                                         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-slate-200/60 dark:border-slate-800 font-sans">
                                             <div>
-                                                <span className="font-mono font-black text-base text-indigo-600 dark:text-indigo-400">Серія {seriesCode}</span>
+                                                <span className="font-mono font-black text-base text-indigo-600 dark:text-indigo-400">{t.common.series} {seriesCode}</span>
                                                 <span className="text-xs text-slate-500 dark:text-slate-400 block">
-                                                                Кількість: {dresses.length} шт. • Закупка всієї пачки: ${sampleItem.price}
-                                                            </span>
+                                                    {interpolate(t.search.bulkSeriesMeta, { count: dresses.length, price: String(sampleItem.price) })}
+                                                </span>
                                             </div>
 
                                             <div className="flex flex-col items-end gap-1.5">
                                                 <div className="flex items-center gap-2">
-                                                    {/* Перемикач валюти для конкретної серії */}
                                                     <div className="flex bg-slate-100 dark:bg-slate-950 p-0.5 rounded-lg border border-slate-200 dark:border-slate-800">
                                                         <button
                                                             type="button"
-                                                            onClick={() => {
-                                                                setBulkCartCurrencies(prev => ({ ...prev, [seriesCode]: "USD" }));
-                                                                //setBulkCart([...bulkCart]); // примусове оновлення розрахунків
-                                                            }}
+                                                            onClick={() => setBulkCartCurrencies(prev => ({ ...prev, [seriesCode]: "USD" }))}
                                                             className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold transition-all ${selectedCurrency === "USD" ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs" : "text-slate-400 dark:text-slate-500"}`}
                                                         >
                                                             USD
                                                         </button>
                                                         <button
                                                             type="button"
-                                                            onClick={() => {
-                                                                setBulkCartCurrencies(prev => ({ ...prev, [seriesCode]: "UAH" }));
-                                                                //setBulkCart([...bulkCart]);
-                                                            }}
+                                                            onClick={() => setBulkCartCurrencies(prev => ({ ...prev, [seriesCode]: "UAH" }))}
                                                             className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold transition-all ${selectedCurrency === "UAH" ? "bg-white dark:bg-slate-800 text-slate-900 dark:text-white shadow-xs" : "text-slate-400 dark:text-slate-500"}`}
                                                         >
                                                             UAH
@@ -554,26 +581,23 @@ export function SearchTab({
                                                     <input
                                                         type="number"
                                                         id={`price-${seriesCode}`}
-                                                        placeholder={selectedCurrency === "USD" ? "Ціна USD" : "Ціна UAH"}
+                                                        placeholder={selectedCurrency === "USD" ? t.search.priceUsdPlaceholder : t.search.priceUahPlaceholder}
                                                         value={bulkCartPrices[seriesCode] || ""}
-                                                        onChange={(e) => {
-                                                            setBulkCartPrices(prev => ({ ...prev, [seriesCode]: e.target.value }));
-                                                        }}
+                                                        onChange={(e) => setBulkCartPrices(prev => ({ ...prev, [seriesCode]: e.target.value }))}
                                                         className="w-28 px-2.5 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-sm font-bold text-emerald-600 dark:text-emerald-455 focus:outline-none focus:border-indigo-500 text-center shadow-xs font-mono"
                                                     />
                                                     <span className="text-xs text-slate-400 dark:text-slate-550 font-mono w-6 text-left">
-                                                                    {selectedCurrency === "USD" ? "$" : "грн"}
-                                                                </span>
+                                                        {selectedCurrency === "USD" ? "$" : t.common.uah}
+                                                    </span>
                                                 </div>
 
-                                                {/* Маленька підказка конвертації під інпутом */}
                                                 {enteredPrice > 0 && (
                                                     <span className="text-[10px] font-mono text-slate-400 dark:text-slate-500 font-bold block">
-                                                                    {selectedCurrency === "USD"
-                                                                        ? `(= ${formatCurrencyUah(displayInUah)})`
-                                                                        : `(= $${displayInUsd.toFixed(1)})`
-                                                                    }
-                                                                </span>
+                                                        {selectedCurrency === "USD"
+                                                            ? `(= ${formatCurrencyUah(displayInUah, language)})`
+                                                            : `(= $${displayInUsd.toFixed(1)})`
+                                                        }
+                                                    </span>
                                                 )}
                                             </div>
                                         </div>
@@ -582,7 +606,7 @@ export function SearchTab({
                                             {dresses.map((item) => (
                                                 <div key={item.id} className="bg-white dark:bg-slate-900 px-3 py-2 rounded-lg border border-slate-200/60 dark:border-slate-800 flex items-center justify-between text-xs font-sans shadow-2xs">
                                                     <div className="flex items-center gap-2">
-                                                        <span className="text-slate-700 dark:text-slate-300 capitalize">{item.color}</span>
+                                                        <span className="text-slate-700 dark:text-slate-300 capitalize">{getColorLabel(item.color, language)}</span>
                                                         <span className="bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400 px-1.5 py-0.5 rounded font-mono font-bold">{item.size}</span>
                                                     </div>
                                                     <button
@@ -602,11 +626,13 @@ export function SearchTab({
 
                         <div className="border-t border-slate-100 dark:border-slate-800 pt-4 flex flex-col sm:flex-row justify-between items-center gap-3">
                             <div className="text-left font-sans">
-                                <span className="text-xs text-slate-400 dark:text-slate-500 block">Загальна сума чека:</span>
+                                <span className="text-xs text-slate-400 dark:text-slate-500 block">{t.search.bulkTotalLabel}</span>
                                 <strong className="text-xl text-slate-900 dark:text-white font-black">
-                                    {(() => {
+                                    {(() =>
+                                    {
                                         let totalUah = 0;
-                                        Object.keys(groupedBySeries).forEach(code => {
+                                        Object.keys(groupedBySeries).forEach(code =>
+                                        {
                                             const enteredPrice = parseFloat(bulkCartPrices[code] || "") || 0;
                                             const selectedCurrency = bulkCartCurrencies[code] || "UAH";
 
@@ -621,15 +647,17 @@ export function SearchTab({
 
                                         return (
                                             <>
-                                                {formatCurrencyUah(totalUah)}
+                                                {formatCurrencyUah(totalUah, language)}
                                                 <span className="text-sm font-mono font-bold text-emerald-600 dark:text-emerald-455 ml-2">
-                                                                ({formatCurrencyUsd(totalUsd)})
-                                                            </span>
+                                                    ({formatCurrencyUsd(totalUsd, language)})
+                                                </span>
                                             </>
                                         );
                                     })()}
                                 </strong>
-                                <span className="text-xs text-slate-400 dark:text-slate-500 block">Суконь у чеку: {bulkCart.length} шт.</span>
+                                <span className="text-xs text-slate-400 dark:text-slate-500 block">
+                                    {interpolate(t.search.bulkItemsCount, { count: bulkCart.length })}
+                                </span>
                             </div>
 
                             <button
@@ -637,13 +665,12 @@ export function SearchTab({
                                 onClick={handleExecuteBulkSale}
                                 className="w-full sm:w-auto bg-indigo-600 hover:bg-indigo-700 dark:bg-indigo-550 dark:hover:bg-indigo-650 text-white font-bold py-3 px-8 rounded-xl text-sm shadow-md shadow-indigo-600/10 dark:shadow-none transition-all"
                             >
-                                🚀 Провести оптовий продаж ({bulkCart.length} шт.)
+                                {interpolate(t.search.executeBulkBtn, { count: bulkCart.length })}
                             </button>
                         </div>
                     </div>
                 );
             })()}
         </div>
-
     );
 }

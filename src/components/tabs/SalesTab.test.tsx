@@ -4,6 +4,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { SalesTab } from "./SalesTab";
 import { SalesDaySummary } from "../../types";
 import { dressService } from "../../services/dressService.ts";
+import { LanguageProvider } from "../../i18n/LanguageContext";
 
 vi.mock("../../services/dressService.ts", () => ({
     dressService: {
@@ -46,13 +47,15 @@ function TestWrapper({
 {
     const [salesDays, setSalesDays] = useState<SalesDaySummary[]>(days);
     return (
-        <SalesTab
-            salesDays={salesDays}
-            setSalesDays={setSalesDays}
-            usdRate={usdRate}
-            isEditMode={isEditMode}
-            onRefreshAll={onRefreshAll}
-        />
+        <LanguageProvider>
+            <SalesTab
+                salesDays={salesDays}
+                setSalesDays={setSalesDays}
+                usdRate={usdRate}
+                isEditMode={isEditMode}
+                onRefreshAll={onRefreshAll}
+            />
+        </LanguageProvider>
     );
 }
 
