@@ -1008,7 +1008,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "dress-accounting"
+name = "dresse"
 version = "0.1.0"
 dependencies = [
  "serde",

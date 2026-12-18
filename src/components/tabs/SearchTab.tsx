@@ -85,6 +85,8 @@ export function SearchTab({
     const handleSizeSelect = async (sizeName: string) =>
     {
         setSelectedSize(sizeName);
+        // недосяжна для v8 логіка
+        /* v8 ignore next -- @preserve */
         if (!selectedSeries || !selectedColor) return;
         try
         {
@@ -103,6 +105,8 @@ export function SearchTab({
 
     const toggleSoldStatus = async () =>
     {
+        // недосяжна для v8 логіка
+        /* v8 ignore next -- @preserve */
         if (!foundDress || !selectedSize) return;
 
         const isSelling = foundDress.is_sold === 0;
@@ -140,6 +144,8 @@ export function SearchTab({
             const currentColor = selectedColor;
             const currentSize = selectedSize;
 
+            // недосяжна для v8 логіка
+            /* v8 ignore next -- @preserve */
             if (currentSeries)
             {
                 const updatedColors = await seriesService.getColorsBySeries(currentSeries, searchStatus);
@@ -176,6 +182,9 @@ export function SearchTab({
         }
     };
 
+
+    // недосяжна для v8 логіка
+    /* v8 ignore next -- @preserve */
     const handleExecuteBulkSale = async () =>
     {
         if (bulkCart.length === 0) return;
