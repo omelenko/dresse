@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { AddSupplyTab } from "./AddSupplyTab";
 import { seriesService } from "../../services/seriesService.ts";
+import { LanguageProvider } from "../../i18n/LanguageContext";
+
 
 vi.mock("../../services/seriesService.ts", () => ({
     seriesService: {
@@ -12,6 +14,7 @@ vi.mock("../../services/seriesService.ts", () => ({
 vi.mock("../../utils/colors.ts", () => ({
     SUPPORTED_COLORS: ["червоний", "синій", "білий"],
     getColorStyle: vi.fn(() => ({ bg: "#ff0000" })),
+    getColorLabel: vi.fn((c: string) => c),
 }));
 
 describe("AddSupplyTab", () =>
@@ -21,6 +24,7 @@ describe("AddSupplyTab", () =>
 
     beforeEach(() =>
     {
+        localStorage.clear()
         vi.clearAllMocks();
         mockOnRefreshAll.mockResolvedValue(undefined);
         vi.spyOn(console, "error").mockImplementation(() => {});
@@ -29,11 +33,13 @@ describe("AddSupplyTab", () =>
     it("renders success and error message banners", () =>
     {
         const { rerender } = render(
-            <AddSupplyTab
-                message={{ text: "Збережено!", type: "success" }}
-                setMessage={mockSetMessage}
-                onRefreshAll={mockOnRefreshAll}
-            />
+            <LanguageProvider>
+                <AddSupplyTab
+                    message={{ text: "Збережено!", type: "success" }}
+                    setMessage={mockSetMessage}
+                    onRefreshAll={mockOnRefreshAll}
+                />
+            </LanguageProvider>
         );
 
         const successBanner = screen.getByText("Збережено!");
@@ -41,11 +47,13 @@ describe("AddSupplyTab", () =>
         expect(successBanner.className).toContain("emerald");
 
         rerender(
-            <AddSupplyTab
-                message={{ text: "Помилка!", type: "error" }}
-                setMessage={mockSetMessage}
-                onRefreshAll={mockOnRefreshAll}
-            />
+            <LanguageProvider>
+                <AddSupplyTab
+                    message={{ text: "Помилка!", type: "error" }}
+                    setMessage={mockSetMessage}
+                    onRefreshAll={mockOnRefreshAll}
+                />
+            </LanguageProvider>
         );
 
         const errorBanner = screen.getByText("Помилка!");
@@ -56,11 +64,13 @@ describe("AddSupplyTab", () =>
     it("validates empty series code and empty dress list on save", async () =>
     {
         render(
-            <AddSupplyTab
-                message={{ text: "", type: "" }}
-                setMessage={mockSetMessage}
-                onRefreshAll={mockOnRefreshAll}
-            />
+            <LanguageProvider>
+                <AddSupplyTab
+                    message={{ text: "", type: "" }}
+                    setMessage={mockSetMessage}
+                    onRefreshAll={mockOnRefreshAll}
+                />
+            </LanguageProvider>
         );
 
         fireEvent.click(screen.getByText("Зберегти поставку в базу"));
@@ -83,11 +93,13 @@ describe("AddSupplyTab", () =>
     it("handles color suggestions dropdown, filtering, selection, empty state, and backdrop close", () =>
     {
         const { container } = render(
-            <AddSupplyTab
-                message={{ text: "", type: "" }}
-                setMessage={mockSetMessage}
-                onRefreshAll={mockOnRefreshAll}
-            />
+            <LanguageProvider>
+                <AddSupplyTab
+                    message={{ text: "", type: "" }}
+                    setMessage={mockSetMessage}
+                    onRefreshAll={mockOnRefreshAll}
+                />
+            </LanguageProvider>
         );
 
         const colorInput = screen.getByPlaceholderText("Червоний");
@@ -118,11 +130,13 @@ describe("AddSupplyTab", () =>
     it("adds, locks/unlocks fields, ignores empty submit, and removes dresses", () =>
     {
         render(
-            <AddSupplyTab
-                message={{ text: "", type: "" }}
-                setMessage={mockSetMessage}
-                onRefreshAll={mockOnRefreshAll}
-            />
+            <LanguageProvider>
+                <AddSupplyTab
+                    message={{ text: "", type: "" }}
+                    setMessage={mockSetMessage}
+                    onRefreshAll={mockOnRefreshAll}
+                />
+            </LanguageProvider>
         );
 
         const colorInput = screen.getByPlaceholderText("Червоний");
@@ -162,11 +176,13 @@ describe("AddSupplyTab", () =>
         vi.mocked(seriesService.saveBatchSupply).mockResolvedValue(1);
 
         render(
-            <AddSupplyTab
-                message={{ text: "", type: "" }}
-                setMessage={mockSetMessage}
-                onRefreshAll={mockOnRefreshAll}
-            />
+            <LanguageProvider>
+                <AddSupplyTab
+                    message={{ text: "", type: "" }}
+                    setMessage={mockSetMessage}
+                    onRefreshAll={mockOnRefreshAll}
+                />
+            </LanguageProvider>
         );
 
         const codeInput = screen.getByPlaceholderText("Наприклад: 4512");
@@ -210,11 +226,13 @@ describe("AddSupplyTab", () =>
         vi.mocked(seriesService.saveBatchSupply).mockRejectedValue(new Error("DB failed"));
 
         render(
-            <AddSupplyTab
-                message={{ text: "", type: "" }}
-                setMessage={mockSetMessage}
-                onRefreshAll={mockOnRefreshAll}
-            />
+            <LanguageProvider>
+                <AddSupplyTab
+                    message={{ text: "", type: "" }}
+                    setMessage={mockSetMessage}
+                    onRefreshAll={mockOnRefreshAll}
+                />
+            </LanguageProvider>
         );
 
         fireEvent.change(screen.getByPlaceholderText("Наприклад: 4512"), { target: { value: "4512" } });
