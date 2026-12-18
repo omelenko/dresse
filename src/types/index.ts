@@ -1,8 +1,3 @@
-
-// --- ГЛОБАЛЬНІ ІНТЕРФЕЙСИ ТА КОНСТАНТИ ---
-
-// --- ГЛОБАЛЬНІ ІНТЕРФЕЙСИ ТА КОНСТАНТИ ---
-// --- ГЛОБАЛЬНІ ІНТЕРФЕЙСИ ТА КОНСТАНТИ ---
 // src/types/index.ts
 
 export type Theme = "light" | "dark";
@@ -26,13 +21,13 @@ export interface Dress {
 }
 
 // 3. Серія (пачка суконь однієї моделі)
-export interface Series {
-    id: number;
-    code: string;
-    title: string;
-    price: number; // ціна закупки пачки
-    created_at?: string;
-}
+// export interface Series {
+//     id: number;
+//     code: string;
+//     title: string;
+//     price: number; // ціна закупки пачки
+//     created_at?: string;
+// }
 
 // 4. Структура для створення нової сукні у вкладці поставок
 export interface NewDressItem {
@@ -63,7 +58,7 @@ export interface SalesDaySummary {
 }
 
 // 7. Повідомлення для інтерфейсу
-export interface StatusMessage {
-    type: "success" | "error" | "";
-    text: string;
-}
+// export interface StatusMessage {
+//     type: "success" | "error" | "";
+//     text: string;
+// }
